@@ -7,10 +7,11 @@ import {
   Layers, 
   FileText, 
   Target, 
-  Sparkles,
   ArrowRight,
   Database,
-  Code2
+  Code2,
+  Terminal,
+  ShieldAlert
 } from 'lucide-react';
 import { checkHealth } from '../services/api';
 import { HealthCheckResponse } from '../types';
@@ -45,93 +46,95 @@ export const Home: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
-      {/* Hero Section */}
-      <div className="text-center max-w-3xl mx-auto space-y-4">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold">
-          <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-          <span>Day 1 Architecture & Foundation Milestone</span>
+      {/* Header Section */}
+      <div className="max-w-3xl space-y-3">
+        <div className="inline-flex items-center space-x-2 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-800 text-xs font-medium">
+          <Terminal className="w-3.5 h-3.5 text-slate-600" />
+          <span>Institutional Placement Management System</span>
         </div>
-        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900">
-          Career<span className="text-indigo-600">Connect</span> Platform
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">
+          CareerConnect Deployment & System Diagnostics
         </h1>
-        <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
-          AI-Powered Career and Placement Management System designed for college placement cells,
-          helping students bridge skill gaps, parse resumes, and match with campus opportunities.
+        <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+          Centralized placement management platform for college placement cells. It administers candidate profiles, parses resume documents, executes deterministic skill gap analysis, and tracks recruitment workflows.
         </p>
       </div>
 
       {/* Backend Live Integration Card */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-6 border-b border-slate-100 gap-4">
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-4 border-b border-slate-100 gap-4">
           <div className="flex items-center space-x-3">
-            <div className={`p-3 rounded-xl ${health ? 'bg-emerald-50 text-emerald-600' : error ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-500'}`}>
-              <Server className="w-6 h-6" />
+            <div className={`p-2.5 rounded-md ${health ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : error ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-600'}`}>
+              <Server className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">FastAPI Backend Connection Status</h2>
-              <p className="text-sm text-slate-500">Live communication test between React (Port 5173) and FastAPI (Port 8000)</p>
+              <h2 className="text-base font-semibold text-slate-900">FastAPI Backend Connection Status</h2>
+              <p className="text-xs text-slate-500">Live communication test between React (Port 5173) and FastAPI (Port 8000)</p>
             </div>
           </div>
           <button
             onClick={fetchHealth}
             disabled={loading}
-            className="inline-flex items-center px-4 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors disabled:opacity-50"
+            className="inline-flex items-center px-3.5 py-2 border border-slate-300 rounded-md text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-900 transition-colors disabled:opacity-50"
           >
-            <Activity className={`w-4 h-4 mr-2 text-indigo-600 ${loading ? 'animate-spin' : ''}`} />
-            {loading ? 'Pinging API...' : 'Test Connection'}
+            <Activity className={`w-3.5 h-3.5 mr-2 text-slate-700 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? 'Pinging API...' : 'Re-test API Health'}
           </button>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-slate-50 rounded-xl p-5 border border-slate-100">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Endpoint Status</span>
-            <div className="mt-2 flex items-center space-x-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-slate-50 rounded-md p-4 border border-slate-200 space-y-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">HTTP Endpoint Status</span>
+            <div className="flex items-center space-x-2 pt-1">
               {health ? (
                 <>
-                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                  <span className="text-lg font-bold text-emerald-700 uppercase">{health.status}</span>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span className="text-base font-bold text-emerald-800 uppercase">{health.status}</span>
                 </>
               ) : error ? (
                 <>
-                  <XCircle className="w-5 h-5 text-rose-500" />
-                  <span className="text-lg font-bold text-rose-700">Offline</span>
+                  <XCircle className="w-4 h-4 text-rose-600" />
+                  <span className="text-base font-bold text-rose-800">Offline</span>
                 </>
               ) : (
-                <span className="text-lg font-bold text-slate-500">Connecting...</span>
+                <span className="text-base font-bold text-slate-500">Connecting...</span>
               )}
             </div>
-            <p className="mt-1 text-xs text-slate-500">GET /api/health</p>
+            <p className="text-xs text-slate-500 font-mono">GET /api/health (200 OK)</p>
           </div>
 
-          <div className="bg-slate-50 rounded-xl p-5 border border-slate-100">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Environment & Version</span>
-            <div className="mt-2 text-slate-800 font-bold text-lg">
-              {health ? `${health.app_name} v${health.version}` : '—'}
+          <div className="bg-slate-50 rounded-md p-4 border border-slate-200 space-y-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Application & Runtime</span>
+            <div className="pt-1 text-slate-900 font-bold text-base">
+              {health ? `${health.app_name} v${health.version}` : 'Not Connected'}
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Environment: <span className="font-semibold text-slate-700">{health?.environment || 'unknown'}</span>
+            <p className="text-xs text-slate-500">
+              Environment: <span className="font-medium text-slate-700">{health?.environment || 'unknown'}</span>
             </p>
           </div>
 
-          <div className="bg-slate-50 rounded-xl p-5 border border-slate-100">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Database Engine</span>
-            <div className="mt-2 flex items-center space-x-2">
-              <Database className="w-4 h-4 text-indigo-500" />
-              <span className="text-slate-800 font-bold text-base">
-                {health?.database || 'PostgreSQL Engine'}
+          <div className="bg-slate-50 rounded-md p-4 border border-slate-200 space-y-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Database Engine</span>
+            <div className="flex items-center space-x-2 pt-1">
+              <Database className="w-4 h-4 text-slate-700" />
+              <span className="text-slate-900 font-bold text-sm">
+                {health?.database || 'Pending Connection'}
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Last probe: {lastChecked || 'Just now'}
+            <p className="text-xs text-slate-500">
+              Last probe timestamp: {lastChecked || 'Initial bootstrap'}
             </p>
           </div>
         </div>
 
         {error && (
-          <div className="mt-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
-            <p className="font-semibold">Connection Alert:</p>
-            <p className="mt-1 text-xs text-rose-700">{error}</p>
-            <p className="mt-2 text-xs text-rose-600">Ensure the Uvicorn server is running on <code className="bg-rose-100 px-1 py-0.5 rounded">http://localhost:8000</code>.</p>
+          <div className="p-4 rounded-md bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-rose-950">
+              <ShieldAlert className="w-4 h-4 text-rose-700" />
+              <span>Connection Notice</span>
+            </div>
+            <p className="text-rose-800">{error}</p>
+            <p className="text-rose-700">Ensure the Uvicorn server is active on <code className="bg-rose-100 px-1 py-0.5 rounded font-mono">http://127.0.0.1:8000</code>.</p>
           </div>
         )}
       </div>
@@ -139,60 +142,60 @@ export const Home: React.FC = () => {
       {/* Architecture Modules Blueprint */}
       <div className="space-y-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">System Architecture Modules</h2>
-          <p className="text-sm text-slate-500">Planned modular engineering roadmap for the 14-day development sprint</p>
+          <h2 className="text-lg font-bold text-slate-900">Functional Engineering Modules</h2>
+          <p className="text-xs text-slate-500">Production module boundaries established for development</p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 hover:border-indigo-200 transition-colors shadow-sm space-y-3">
-            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-              <Code2 className="w-5 h-5" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white p-5 rounded-md border border-slate-200 space-y-2.5">
+            <div className="h-8 w-8 rounded-md bg-slate-100 text-slate-800 flex items-center justify-center font-bold">
+              <Code2 className="w-4 h-4" />
             </div>
-            <h3 className="font-bold text-slate-900 text-base">Authentication & RBAC</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">Authentication & RBAC</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              JWT token-based auth with secure password hashing. Role-based separation for Students and Placement Officers.
+              JWT token authorization with bcrypt password hashing. Role separation between students and placement officers.
             </p>
-            <div className="pt-2 text-[11px] font-semibold text-blue-600 flex items-center gap-1">
-              <span>Ready for Day 2</span> <ArrowRight className="w-3 h-3" />
+            <div className="pt-1 text-[11px] font-medium text-slate-800 flex items-center gap-1">
+              <span>Day 2 Implementation</span> <ArrowRight className="w-3 h-3" />
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 hover:border-indigo-200 transition-colors shadow-sm space-y-3">
-            <div className="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-              <FileText className="w-5 h-5" />
+          <div className="bg-white p-5 rounded-md border border-slate-200 space-y-2.5">
+            <div className="h-8 w-8 rounded-md bg-slate-100 text-slate-800 flex items-center justify-center font-bold">
+              <FileText className="w-4 h-4" />
             </div>
-            <h3 className="font-bold text-slate-900 text-base">PyMuPDF Resume Parser</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">PyMuPDF Resume Parser</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Automated PDF text extraction, rule-based skill dictionaries, contact info, and education parsing.
+              Automated PDF text layer extraction, skill dictionary matching, contact details, and student verification workflow.
             </p>
-            <div className="pt-2 text-[11px] font-semibold text-indigo-600 flex items-center gap-1">
-              <span>Planned Day 3-4</span> <ArrowRight className="w-3 h-3" />
+            <div className="pt-1 text-[11px] font-medium text-slate-800 flex items-center gap-1">
+              <span>Day 3-4 Implementation</span> <ArrowRight className="w-3 h-3" />
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 hover:border-indigo-200 transition-colors shadow-sm space-y-3">
-            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-              <Target className="w-5 h-5" />
+          <div className="bg-white p-5 rounded-md border border-slate-200 space-y-2.5">
+            <div className="h-8 w-8 rounded-md bg-slate-100 text-slate-800 flex items-center justify-center font-bold">
+              <Target className="w-4 h-4" />
             </div>
-            <h3 className="font-bold text-slate-900 text-base">Job Matching & Gaps</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">Job Matching & Skill Gaps</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Deterministic skill overlap percentage, missing competencies identification, and learning roadmap generation.
+              Transparent, rule-based formula calculating exact skill overlap without black-box scores or hiring guarantees.
             </p>
-            <div className="pt-2 text-[11px] font-semibold text-purple-600 flex items-center gap-1">
-              <span>Planned Day 5-6</span> <ArrowRight className="w-3 h-3" />
+            <div className="pt-1 text-[11px] font-medium text-slate-800 flex items-center gap-1">
+              <span>Day 5-6 Implementation</span> <ArrowRight className="w-3 h-3" />
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 hover:border-indigo-200 transition-colors shadow-sm space-y-3">
-            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              <Layers className="w-5 h-5" />
+          <div className="bg-white p-5 rounded-md border border-slate-200 space-y-2.5">
+            <div className="h-8 w-8 rounded-md bg-slate-100 text-slate-800 flex items-center justify-center font-bold">
+              <Layers className="w-4 h-4" />
             </div>
-            <h3 className="font-bold text-slate-900 text-base">Placement Tracker</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">Application Tracker</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              State-machine application workflow (Applied to Selected), company management, and administrative analytics.
+              Rigid state-machine lifecycle (Applied to Selected), duplicate submission guards, and recruiter review tables.
             </p>
-            <div className="pt-2 text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-              <span>Planned Day 7-8</span> <ArrowRight className="w-3 h-3" />
+            <div className="pt-1 text-[11px] font-medium text-slate-800 flex items-center gap-1">
+              <span>Day 7-8 Implementation</span> <ArrowRight className="w-3 h-3" />
             </div>
           </div>
         </div>

@@ -1,16 +1,16 @@
-# CareerConnect 🚀
+# CareerConnect
 
-> **AI-Powered Career and Placement Management System**
+> Institutional Placement Management System
 > Final-Year B.Tech Computer Science and Engineering Major Project
 
 ---
 
-## 📌 Project Overview
-CareerConnect is an enterprise-grade placement management platform engineered to automate campus recruitment. It enables students to parse resumes, determine deterministic skill compatibility against active job descriptions, identify missing skill competencies, and track application lifecycles. Placement officers can oversee student readiness, create hiring drives, and manage candidate shortlists.
+## 1. Project Overview
+CareerConnect is an institutional placement management platform engineered to automate campus recruitment drives. It enables students to parse resumes, determine deterministic skill compatibility against active job descriptions, identify missing skill competencies, and track application lifecycles. Placement officers can oversee student readiness, create hiring drives, and manage candidate shortlists.
 
 ---
 
-## 🛠️ Technology Stack
+## 2. Technology Stack
 
 | Layer | Technologies |
 | :--- | :--- |
@@ -18,20 +18,20 @@ CareerConnect is an enterprise-grade placement management platform engineered to
 | **Backend** | Python 3.12, FastAPI, Uvicorn, SQLAlchemy 2.0, Pydantic v2, PyMuPDF |
 | **Database** | PostgreSQL (Relational Database) |
 | **Security** | JWT (HS256), Bcrypt password hashing, Role-Based Access Control (RBAC) |
-| **Tools** | Git, Postman |
+| **Development Tools** | Git, Postman |
 
 ---
 
-## 📂 Project Directory Structure
+## 3. Project Directory Structure
 
 ```text
 CareerConnect/
 │
 ├── frontend/                     # React + TypeScript + Vite Client
-│   ├── public/                   # Static assets
+│   ├── public/                   # Static assets (including favicon.svg)
 │   ├── src/
-│   │   ├── components/           # Modular UI components (layout, dashboard, jobs)
-│   │   ├── pages/                # Page views (auth, student, admin, jobs)
+│   │   ├── components/           # UI components (layout, dashboard, jobs)
+│   │   ├── pages/                # Page views (legal, auth, student, admin, jobs)
 │   │   ├── services/             # Axios API service clients
 │   │   ├── types/                # TypeScript interfaces & types
 │   │   ├── App.tsx               # App router configuration
@@ -58,7 +58,8 @@ CareerConnect/
 ├── docs/                         # Engineering specifications
 │   ├── architecture.md           # System architecture & data flow
 │   ├── database-design.md        # Relational ERD & table schemas
-│   └── api-documentation.md      # OpenAPI REST contract
+│   ├── api-documentation.md      # OpenAPI REST contract
+│   └── custom-domain-setup.md    # Custom domain DNS, TLS, and ingress configuration
 │
 ├── .gitignore                    # Git ignore rules
 └── README.md                     # Project documentation
@@ -66,19 +67,19 @@ CareerConnect/
 
 ---
 
-## ⚡ Prerequisites
+## 4. Prerequisites
 
-1. **Python 3.12+**: [Download Python 3.12](https://www.python.org/downloads/)
-2. **Node.js 18+ & npm**: [Download Node.js](https://nodejs.org/)
-3. **Git**: [Download Git](https://git-scm.com/)
-4. **PostgreSQL 15+**: [Download PostgreSQL](https://www.postgresql.org/download/windows/)
+1. Python 3.12+: https://www.python.org/downloads/
+2. Node.js 18+ and npm: https://nodejs.org/
+3. Git: https://git-scm.com/
+4. PostgreSQL 15+: https://www.postgresql.org/download/windows/
 
 ---
 
-## 🚀 Running the Project (Day 1 Setup)
+## 5. Running the Project
 
-### 1. Backend Setup (FastAPI)
-```bash
+### Backend Setup (FastAPI)
+```powershell
 # Navigate to backend directory
 cd backend
 
@@ -88,18 +89,15 @@ cd backend
 # Install Python dependencies
 pip install -r requirements.txt
 
-# Create .env from template
-copy .env.example .env
-
-# Run FastAPI with Uvicorn auto-reload
+# Run FastAPI with Uvicorn
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
-- **Backend API**: `http://127.0.0.1:8000`
-- **Swagger Documentation**: `http://127.0.0.1:8000/docs`
-- **Health Check Endpoint**: `http://127.0.0.1:8000/api/health`
+- Base API URL: http://127.0.0.1:8000
+- OpenAPI Swagger Documentation: http://127.0.0.1:8000/docs
+- Health Check: http://127.0.0.1:8000/api/health
 
-### 2. Frontend Setup (React + Vite)
-```bash
+### Frontend Setup (React + Vite)
+```powershell
 # Navigate to frontend directory
 cd frontend
 
@@ -109,19 +107,17 @@ npm install
 # Start Vite development server
 npm run dev
 ```
-- **Frontend URL**: `http://localhost:5173`
+- Frontend Application URL: http://127.0.0.1:5173
+- Privacy Policy: http://127.0.0.1:5173/privacy
+- Terms and Conditions: http://127.0.0.1:5173/terms
 
 ---
 
-## 👥 Team Collaboration Responsibilities
+## 6. Pre-Launch Compliance Checklist
 
-- **Developer 1 (Backend Specialist)**:
-  - Python / FastAPI REST endpoints
-  - PostgreSQL schema and SQLAlchemy models
-  - PyMuPDF resume parsing engine
-  - Rule-based skill matching algorithm
-- **Developer 2 (Frontend Specialist)**:
-  - React + TypeScript component hierarchy
-  - Tailwind CSS design system implementation
-  - Recharts placement analytics visualization
-  - API integration & state management
+- [x] Favicon configured in frontend/public/favicon.svg and linked in index.html.
+- [x] Institutional Privacy Policy page deployed at /privacy.
+- [x] Institutional Terms and Conditions page deployed at /terms.
+- [x] Deterministic skill match disclaimers documented.
+- [x] Custom domain ingress and DNS mapping documented in docs/custom-domain-setup.md.
+- [ ] Production DNS record propagation and custom domain TLS binding.
