@@ -5,10 +5,204 @@ export interface User {
   email: string;
   fullName: string;
   role: UserRole;
-  collegeName?: string;
-  department?: string;
-  graduationYear?: number;
+  isActive: boolean;
   createdAt: string;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+  role: UserRole;
+  user_id: number;
+  full_name: string;
+  email: string;
+}
+
+export interface Skill {
+  id: number;
+  skill_name: string;
+  skill_type: string;
+  proficiency_level: string;
+  created_at: string;
+}
+
+export interface StudentProfile {
+  id: number;
+  user_id: number;
+  full_name: string;
+  email: string;
+  phone_number?: string;
+  college_name: string;
+  department: string;
+  graduation_year: number;
+  cgpa?: number;
+  bio?: string;
+  skills: Skill[];
+  has_resume: boolean;
+  created_at: string;
+}
+
+export interface ParsedResumeData {
+  name?: string;
+  email?: string;
+  phone?: string;
+  education: string[];
+  technical_skills: string[];
+  soft_skills: string[];
+  projects: string[];
+  certifications: string[];
+  raw_word_count: number;
+  is_scanned: boolean;
+  notes?: string;
+}
+
+export interface Resume {
+  id: number;
+  profile_id: number;
+  filename: string;
+  file_size_bytes: number;
+  parsed_data?: ParsedResumeData;
+  uploaded_at: string;
+}
+
+export interface Job {
+  id: number;
+  title: string;
+  company_name: string;
+  description: string;
+  location: string;
+  job_type: string;
+  salary_range?: string;
+  minimum_qualification?: string;
+  experience_required?: string;
+  deadline?: string;
+  is_active: boolean;
+  required_skills: string[];
+  preferred_skills: string[];
+  created_at: string;
+  applications_count: number;
+  match_percentage?: number;
+  has_applied: boolean;
+}
+
+export interface JobCreatePayload {
+  title: string;
+  company_name: string;
+  description: string;
+  location: string;
+  job_type: string;
+  salary_range?: string;
+  minimum_qualification?: string;
+  experience_required?: string;
+  deadline?: string;
+  required_skills: string[];
+  preferred_skills: string[];
+}
+
+export interface MatchResult {
+  job_id: number;
+  job_title: string;
+  company_name: string;
+  location: string;
+  job_type: string;
+  total_required_skills: number;
+  matching_skills: string[];
+  missing_skills: string[];
+  match_percentage: number;
+  coverage_ratio: string;
+  disclaimer: string;
+}
+
+export interface SkillMarketDemand {
+  skill_name: string;
+  frequency_count: number;
+  percentage_of_jobs: number;
+}
+
+export interface RecommendedSkillRoadmap {
+  skill_name: string;
+  category: string;
+  market_demand_rank: number;
+  documentation_url: string;
+  learning_guide: string;
+}
+
+export interface SkillGapAnalysisResponse {
+  student_verified_skills: string[];
+  market_in_demand_skills: SkillMarketDemand[];
+  missing_critical_skills: string[];
+  recommended_roadmaps: RecommendedSkillRoadmap[];
+}
+
+export interface Application {
+  id: number;
+  job_id: number;
+  job_title: string;
+  company_name: string;
+  location: string;
+  job_type: string;
+  student_id: number;
+  student_name: string;
+  student_email: string;
+  student_department?: string;
+  student_graduation_year?: number;
+  student_cgpa?: number;
+  status: string;
+  match_percentage: number;
+  applied_at: string;
+  updated_at: string;
+}
+
+export interface ApplicationStatusCount {
+  status: string;
+  count: number;
+}
+
+export interface StudentDashboardStats {
+  total_available_jobs: number;
+  matching_jobs_count: number;
+  total_applications: number;
+  shortlisted_count: number;
+  selected_count: number;
+  rejected_count: number;
+  has_resume: boolean;
+  verified_skills_count: number;
+  application_status_distribution: ApplicationStatusCount[];
+  recent_jobs: Job[];
+  recent_applications: Application[];
+}
+
+export interface DepartmentPlacementStat {
+  department: string;
+  total_students: number;
+  placed_students: number;
+  placement_rate: number;
+}
+
+export interface AdminDashboardStats {
+  total_registered_students: number;
+  total_jobs: number;
+  total_applications: number;
+  shortlisted_applications: number;
+  selected_applications: number;
+  rejected_applications: number;
+  department_stats: DepartmentPlacementStat[];
+  status_distribution: ApplicationStatusCount[];
+  recent_applications: Application[];
+}
+
+export interface AdminStudentSummary {
+  id: number;
+  full_name: string;
+  email: string;
+  college_name: string;
+  department: string;
+  graduation_year?: number;
+  cgpa?: number;
+  has_resume: boolean;
+  skills_count: number;
+  applications_count: number;
+  registered_at: string;
 }
 
 export interface HealthCheckResponse {
@@ -18,8 +212,4 @@ export interface HealthCheckResponse {
   environment: string;
   database: string;
   timestamp: string;
-}
-
-export interface ApiError {
-  detail: string;
 }

@@ -1,8 +1,11 @@
+import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-import logging
 from app.config import settings
+from app.database import engine, Base
+import app.models  # Ensures all SQLAlchemy models are registered
 from app.routes import api_router
 
 logging.basicConfig(
@@ -11,16 +14,28 @@ logging.basicConfig(
 )
 logger = logging.getLogger("careerconnect")
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Ensure database schema tables are created
+    try:
+        logger.info("Initializing relational database schema tables...")
+        Base.metadata.create_all(bind=engine)
+        logger.info("Database schema tables successfully initialized.")
+    except Exception as exc:
+        logger.error(f"Error initializing database schema: {exc}")
+    yield
+
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.VERSION,
-    description="CareerConnect - AI-Powered Career and Placement Management Platform API",
+    description="CareerConnect - Placement Management Platform REST API",
     docs_url="/docs",
     redoc_url="/redoc",
-    openapi_url="/openapi.json"
+    openapi_url="/openapi.json",
+    lifespan=lifespan
 )
 
-# CORS Configuration
+# CORS Middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
@@ -38,11 +53,11 @@ async def global_exception_handler(request: Request, exc: Exception):
         content={"detail": "Internal server error occurred. Please contact the administrator."},
     )
 
-# Include API Router under /api
+# Mount all API endpoints under /api
 app.include_router(api_router, prefix=settings.API_PREFIX)
 
 @app.get("/", tags=["Root"])
-async def root():
+def root():
     return {
         "message": "Welcome to CareerConnect API",
         "version": settings.VERSION,
@@ -52,4 +67,4 @@ async def root():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("app.main:app", host="127.0.0.1", port=8000, reload=True)
