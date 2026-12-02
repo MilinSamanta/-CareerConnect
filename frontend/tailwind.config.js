@@ -6,27 +6,37 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+      },
       colors: {
-        brand: {
-          50: '#f0f7ff',
-          100: '#e0effe',
-          200: '#bae0fd',
-          300: '#7cc8fb',
-          400: '#36abf7',
-          500: '#0c8ee9',
-          600: '#0270c7',
-          700: '#0359a1',
-          800: '#074b84',
-          900: '#0c406e',
-          950: '#082849',
+        canvas: '#F7F6F2',
+        surface: '#FFFFFF',
+        subtle: '#F1EFE9',
+        border: {
+          DEFAULT: '#E4E1D8',
+          strong: '#CFCAC0',
         },
-        navy: {
-          800: '#1e293b',
-          900: '#0f172a',
-          950: '#020617',
-        }
+        ink: {
+          DEFAULT: '#14171C',
+          secondary: '#4A525D',
+          muted: '#717985',
+        },
+        brand: {
+          50: '#EEF3F8',
+          100: '#D9E4EF',
+          200: '#B8CCE0',
+          300: '#8BAAC9',
+          400: '#5C85AF',
+          500: '#35618E',
+          600: '#1B3B5A',
+          700: '#142D45',
+          800: '#0F2234',
+          900: '#0A1724',
+        },
       },
     },
   },
   plugins: [],
-}
+};

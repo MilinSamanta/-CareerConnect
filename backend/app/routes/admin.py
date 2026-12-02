@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List, Dict, Any
@@ -127,3 +127,71 @@ def get_admin_students(
             "registered_at": s.created_at
         })
     return roster
+
+
+@router.get("/students/{student_id}")
+def get_admin_student_detail(
+    student_id: int,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    student = db.query(User).filter(User.id == student_id, User.role == "student").first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student record not found")
+
+    profile = student.student_profile
+    resumes = []
+    skills = []
+    if profile:
+        resumes = [
+            {
+                "id": r.id,
+                "filename": r.filename,
+                "file_size_bytes": r.file_size_bytes,
+                "uploaded_at": r.uploaded_at,
+            }
+            for r in db.query(Resume).filter(Resume.profile_id == profile.id).order_by(Resume.uploaded_at.desc()).all()
+        ]
+        skills = [
+            {
+                "id": sk.id,
+                "skill_name": sk.skill_name,
+                "skill_type": sk.skill_type,
+                "proficiency_level": sk.proficiency_level,
+                "created_at": sk.created_at,
+            }
+            for sk in profile.skills
+        ]
+
+    apps = db.query(Application).filter(Application.student_id == student.id).order_by(Application.applied_at.desc()).all()
+    app_list = [
+        {
+            "id": a.id,
+            "job_id": a.job_id,
+            "job_title": a.job.title,
+            "company_name": a.job.company_name,
+            "location": a.job.location,
+            "job_type": a.job.job_type,
+            "status": a.status,
+            "match_percentage": a.match_percentage,
+            "applied_at": a.applied_at,
+        }
+        for a in apps
+    ]
+
+    return {
+        "id": student.id,
+        "full_name": student.full_name,
+        "email": student.email,
+        "phone_number": profile.phone_number if profile else None,
+        "college_name": profile.college_name if profile else "N/A",
+        "department": profile.department if profile else "N/A",
+        "graduation_year": profile.graduation_year if profile else None,
+        "cgpa": profile.cgpa if profile else None,
+        "bio": profile.bio if profile else None,
+        "has_resume": len(resumes) > 0,
+        "resumes": resumes,
+        "skills": skills,
+        "applications": app_list,
+        "registered_at": student.created_at,
+    }

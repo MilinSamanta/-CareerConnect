@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
@@ -29,8 +30,9 @@ import { AdminStudents } from './pages/admin/AdminStudents';
 export const App: React.FC = () => {
   return (
     <AuthProvider>
-      <Router>
-        <div className="flex flex-col min-h-screen bg-slate-50 text-slate-900 font-sans">
+      <ToastProvider>
+        <Router>
+          <div className="flex flex-col min-h-screen bg-canvas text-ink font-sans">
           <Navbar />
           <main className="flex-1">
             <Routes>
@@ -125,6 +127,7 @@ export const App: React.FC = () => {
           <Footer />
         </div>
       </Router>
+      </ToastProvider>
     </AuthProvider>
   );
 };

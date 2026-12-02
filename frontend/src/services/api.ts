@@ -8,12 +8,14 @@ import {
   Resume, 
   Job, 
   JobCreatePayload,
+  JobUpdatePayload,
   MatchResult, 
   SkillGapAnalysisResponse, 
   Application, 
   StudentDashboardStats, 
   AdminDashboardStats, 
-  AdminStudentSummary 
+  AdminStudentSummary,
+  AdminStudentDetail
 } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
@@ -117,7 +119,7 @@ export const deleteResumeApi = async (resumeId: number): Promise<void> => {
 };
 
 // Job APIs
-export const getJobsApi = async (params?: { q?: string; location?: string; job_type?: string; skill?: string }): Promise<Job[]> => {
+export const getJobsApi = async (params?: { q?: string; location?: string; job_type?: string; skill?: string; include_inactive?: boolean }): Promise<Job[]> => {
   const res = await apiClient.get<Job[]>('/jobs', { params });
   return res.data;
 };
@@ -132,7 +134,7 @@ export const createJobApi = async (data: JobCreatePayload): Promise<Job> => {
   return res.data;
 };
 
-export const updateJobApi = async (jobId: number, data: Partial<JobCreatePayload>): Promise<Job> => {
+export const updateJobApi = async (jobId: number, data: JobUpdatePayload): Promise<Job> => {
   const res = await apiClient.put<Job>(`/jobs/${jobId}`, data);
   return res.data;
 };
@@ -186,5 +188,10 @@ export const getAdminDashboardApi = async (): Promise<AdminDashboardStats> => {
 
 export const getAdminStudentsApi = async (): Promise<AdminStudentSummary[]> => {
   const res = await apiClient.get<AdminStudentSummary[]>('/admin/students');
+  return res.data;
+};
+
+export const getAdminStudentDetailApi = async (studentId: number): Promise<AdminStudentDetail> => {
+  const res = await apiClient.get<AdminStudentDetail>(`/admin/students/${studentId}`);
   return res.data;
 };

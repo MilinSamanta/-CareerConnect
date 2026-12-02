@@ -138,33 +138,34 @@ def get_student_dashboard(current_user: User = Depends(require_student), db: Ses
     student_apps = db.query(Application).filter(Application.student_id == current_user.id).all()
     applied_job_ids = {a.job_id for a in student_apps}
 
-    for job in active_jobs[:8]:
+    for idx, job in enumerate(active_jobs):
         match = calculate_job_match(student_skills, job)
         if match.match_percentage >= 50.0:
             matching_jobs_count += 1
 
-        req_skills = [s.skill_name for s in job.skills if s.is_required]
-        pref_skills = [s.skill_name for s in job.skills if not s.is_required]
+        if idx < 8:
+            req_skills = [s.skill_name for s in job.skills if s.is_required]
+            pref_skills = [s.skill_name for s in job.skills if not s.is_required]
 
-        recent_jobs_payload.append(JobResponse(
-            id=job.id,
-            title=job.title,
-            company_name=job.company_name,
-            description=job.description,
-            location=job.location,
-            job_type=job.job_type,
-            salary_range=job.salary_range,
-            minimum_qualification=job.minimum_qualification,
-            experience_required=job.experience_required,
-            deadline=job.deadline,
-            is_active=job.is_active,
-            required_skills=req_skills,
-            preferred_skills=pref_skills,
-            created_at=job.created_at,
-            applications_count=len(job.applications),
-            match_percentage=match.match_percentage,
-            has_applied=(job.id in applied_job_ids)
-        ))
+            recent_jobs_payload.append(JobResponse(
+                id=job.id,
+                title=job.title,
+                company_name=job.company_name,
+                description=job.description,
+                location=job.location,
+                job_type=job.job_type,
+                salary_range=job.salary_range,
+                minimum_qualification=job.minimum_qualification,
+                experience_required=job.experience_required,
+                deadline=job.deadline,
+                is_active=job.is_active,
+                required_skills=req_skills,
+                preferred_skills=pref_skills,
+                created_at=job.created_at,
+                applications_count=len(job.applications),
+                match_percentage=match.match_percentage,
+                has_applied=(job.id in applied_job_ids)
+            ))
 
     # Application counts & distribution
     total_apps = len(student_apps)

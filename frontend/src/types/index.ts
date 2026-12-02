@@ -99,6 +99,10 @@ export interface JobCreatePayload {
   preferred_skills: string[];
 }
 
+export interface JobUpdatePayload extends Partial<JobCreatePayload> {
+  is_active?: boolean;
+}
+
 export interface MatchResult {
   job_id: number;
   job_title: string;
@@ -202,6 +206,38 @@ export interface AdminStudentSummary {
   has_resume: boolean;
   skills_count: number;
   applications_count: number;
+  registered_at: string;
+}
+
+export interface AdminStudentDetail {
+  id: number;
+  full_name: string;
+  email: string;
+  phone_number?: string;
+  college_name: string;
+  department: string;
+  graduation_year?: number;
+  cgpa?: number;
+  bio?: string;
+  has_resume: boolean;
+  resumes: Array<{
+    id: number;
+    filename: string;
+    file_size_bytes: number;
+    uploaded_at: string;
+  }>;
+  skills: Skill[];
+  applications: Array<{
+    id: number;
+    job_id: number;
+    job_title: string;
+    company_name: string;
+    location: string;
+    job_type: string;
+    status: string;
+    match_percentage: number;
+    applied_at: string;
+  }>;
   registered_at: string;
 }
 

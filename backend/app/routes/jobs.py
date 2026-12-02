@@ -19,12 +19,15 @@ def get_jobs(
     location: Optional[str] = None,
     job_type: Optional[str] = None,
     skill: Optional[str] = None,
+    include_inactive: bool = False,
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db)
 ):
-    query = db.query(Job).filter(Job.is_active == True)
+    query = db.query(Job)
+    if not (include_inactive and current_user and current_user.role == "admin"):
+        query = query.filter(Job.is_active == True)
 
     if q:
         search_pattern = f"%{q.strip()}%"

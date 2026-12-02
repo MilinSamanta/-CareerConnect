@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { getMyApplicationsApi } from '../../services/api';
-import { Application } from '../../types';
-import { 
-  Layers, 
-  Building, 
-  MapPin
-} from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { getMyApplicationsApi, getJobByIdApi } from '../../services/api';
+import { Application, Job } from '../../types';
+import { Layers, Building2, MapPin, Search, ArrowRight } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Button } from '../../components/ui/Button';
+import { StatusBadge } from '../../components/ui/StatusBadge';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { TableSkeleton } from '../../components/ui/Skeleton';
+import { JobDetailModal } from '../../components/jobs/JobDetailModal';
 
 const STATUS_OPTIONS = [
   'All',
@@ -14,25 +17,62 @@ const STATUS_OPTIONS = [
   'Shortlisted',
   'Interview Scheduled',
   'Selected',
-  'Rejected'
+  'Rejected',
 ];
 
+const PIPELINE_STAGES = [
+  'Applied',
+  'Under Review',
+  'Shortlisted',
+  'Interview Scheduled',
+  'Selected',
+];
+
+const StageProgress: React.FC<{ status: string }> = ({ status }) => {
+  if (status === 'Rejected') {
+    return (
+      <div className="flex items-center gap-1.5 text-[11px] text-rose-700 font-medium">
+        <span className="w-2 h-2 rounded-full bg-rose-600" />
+        <span>Closed — Not shortlisted</span>
+      </div>
+    );
+  }
+
+  const idx = PIPELINE_STAGES.indexOf(status);
+  const currentStep = idx >= 0 ? idx : 0;
+
+  return (
+    <div className="flex items-center gap-1" title={`Stage ${currentStep + 1} of ${PIPELINE_STAGES.length}: ${status}`}>
+      {PIPELINE_STAGES.map((stage, i) => (
+        <span
+          key={stage}
+          className={`h-1.5 w-5 rounded-full transition-colors ${
+            i <= currentStep
+              ? status === 'Selected'
+                ? 'bg-emerald-600'
+                : 'bg-brand-600'
+              : 'bg-border'
+          }`}
+        />
+      ))}
+    </div>
+  );
+};
+
 export const ApplicationTracker: React.FC = () => {
-  const [applications, setApplications] = useState<Application[]>([]);
+  const [allApplications, setAllApplications] = useState<Application[]>([]);
   const [selectedStatus, setSelectedStatus] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    loadApplications();
-  }, [selectedStatus]);
+  const [inspectedJob, setInspectedJob] = useState<Job | null>(null);
 
   const loadApplications = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const statusParam = selectedStatus === 'All' ? undefined : selectedStatus;
-      const data = await getMyApplicationsApi(statusParam);
-      setApplications(data);
+      const data = await getMyApplicationsApi();
+      setAllApplications(data);
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to retrieve application history.');
     } finally {
@@ -40,124 +80,256 @@ export const ApplicationTracker: React.FC = () => {
     }
   };
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'Selected':
-        return 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold';
-      case 'Shortlisted':
-      case 'Interview Scheduled':
-        return 'bg-blue-50 text-blue-800 border-blue-300 font-semibold';
-      case 'Under Review':
-        return 'bg-amber-50 text-amber-800 border-amber-300 font-medium';
-      case 'Rejected':
-        return 'bg-rose-50 text-rose-800 border-rose-300 font-medium';
-      default:
-        return 'bg-slate-100 text-slate-800 border-slate-300 font-medium';
+  useEffect(() => {
+    loadApplications();
+  }, []);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = { All: allApplications.length };
+    for (const app of allApplications) {
+      counts[app.status] = (counts[app.status] || 0) + 1;
+    }
+    return counts;
+  }, [allApplications]);
+
+  const filteredApplications = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allApplications.filter((app) => {
+      const matchesStatus = selectedStatus === 'All' || app.status === selectedStatus;
+      const matchesQuery =
+        !q ||
+        app.job_title.toLowerCase().includes(q) ||
+        app.company_name.toLowerCase().includes(q) ||
+        app.location.toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [allApplications, selectedStatus, searchQuery]);
+
+  const handleInspectJob = async (jobId: number) => {
+    try {
+      const job = await getJobByIdApi(jobId);
+      setInspectedJob(job);
+    } catch {
+      // ignore if job is no longer accessible
     }
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Placement Application Tracker
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Monitor your recruitment workflow stages, assessment feedback, and formal offer decisions
-        </p>
-      </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <PageHeader
+        eyebrow="Candidate Pipeline"
+        title="Application Status Tracker"
+        description="Monitor every submitted campus application from initial review through shortlisting, interviews, and final offers."
+        actions={
+          <Link to="/jobs">
+            <Button variant="primary" size="sm" iconRight={<ArrowRight className="w-3.5 h-3.5" />}>
+              Browse Open Drives
+            </Button>
+          </Link>
+        }
+      />
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        {STATUS_OPTIONS.map((status) => (
-          <button
-            key={status}
-            onClick={() => setSelectedStatus(status)}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-              selectedStatus === status
-                ? 'bg-slate-900 text-white'
-                : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
-            }`}
-          >
-            {status}
-          </button>
-        ))}
+      {/* Filter Pills + Search */}
+      <div className="bg-surface p-4 rounded-lg border border-border space-y-4">
+        <div className="flex flex-wrap gap-2">
+          {STATUS_OPTIONS.map((status) => {
+            const active = selectedStatus === status;
+            const count = statusCounts[status] || 0;
+            return (
+              <button
+                key={status}
+                type="button"
+                onClick={() => setSelectedStatus(status)}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5 border ${
+                  active
+                    ? 'bg-brand-600 text-white border-brand-600'
+                    : 'bg-canvas text-ink-secondary border-border hover:border-border-strong'
+                }`}
+              >
+                <span>{status}</span>
+                <span
+                  className={`font-mono text-[11px] px-1.5 py-0.2 rounded ${
+                    active ? 'bg-brand-700 text-brand-100' : 'bg-surface text-ink-muted'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative max-w-sm">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-ink-muted">
+            <Search className="w-4 h-4" />
+          </div>
+          <input
+            type="text"
+            placeholder="Filter by role, company, or location..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-3 py-2 text-sm rounded-md border border-border-strong bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+          />
+        </div>
       </div>
 
       {error && (
-        <div className="p-4 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-800">
-          {error}
+        <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-between gap-4 text-xs text-rose-900">
+          <span>{error}</span>
+          <Button variant="outline" size="sm" onClick={loadApplications}>
+            Retry
+          </Button>
         </div>
       )}
 
       {loading ? (
-        <div className="py-16 text-center">
-          <div className="inline-block w-8 h-8 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
-          <p className="mt-3 text-xs text-slate-500 font-medium">Loading applications...</p>
-        </div>
-      ) : applications.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-lg border border-slate-200 space-y-2">
-          <Layers className="mx-auto w-8 h-8 text-slate-400" />
-          <h3 className="text-sm font-bold text-slate-900">No applications found</h3>
-          <p className="text-xs text-slate-500">
-            {selectedStatus === 'All'
-              ? 'You have not submitted applications to any campus drives yet.'
-              : `No applications currently have the status "${selectedStatus}".`}
-          </p>
-        </div>
+        <TableSkeleton />
+      ) : filteredApplications.length === 0 ? (
+        <EmptyState
+          icon={<Layers className="w-5 h-5" />}
+          title="No applications found"
+          description={
+            allApplications.length === 0
+              ? 'You have not applied to any campus recruitment drives yet.'
+              : 'No applications match the selected status or search filter.'
+          }
+          action={
+            allApplications.length === 0 ? (
+              <Link to="/jobs">
+                <Button variant="primary" size="sm">
+                  Explore Open Drives
+                </Button>
+              </Link>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSelectedStatus('All');
+                  setSearchQuery('');
+                }}
+              >
+                Reset filters
+              </Button>
+            )
+          }
+        />
       ) : (
-        <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold">
+        <>
+          {/* Desktop Structured Table */}
+          <div className="hidden md:block bg-surface rounded-lg border border-border overflow-hidden">
+            <table className="min-w-full divide-y divide-border text-left text-xs">
+              <thead className="bg-canvas text-ink-muted uppercase tracking-wider font-semibold">
                 <tr>
-                  <th scope="col" className="px-6 py-3">Job Title & Company</th>
-                  <th scope="col" className="px-6 py-3">Location & Type</th>
-                  <th scope="col" className="px-6 py-3">Skill Overlap</th>
-                  <th scope="col" className="px-6 py-3">Applied On</th>
-                  <th scope="col" className="px-6 py-3">Current Status</th>
+                  <th scope="col" className="px-6 py-3.5">
+                    Role & Hiring Partner
+                  </th>
+                  <th scope="col" className="px-6 py-3.5">
+                    Location & Type
+                  </th>
+                  <th scope="col" className="px-6 py-3.5">
+                    Match Score
+                  </th>
+                  <th scope="col" className="px-6 py-3.5">
+                    Stage Progression
+                  </th>
+                  <th scope="col" className="px-6 py-3.5">
+                    Applied
+                  </th>
+                  <th scope="col" className="px-6 py-3.5 text-right">
+                    Details
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {applications.map((app) => (
-                  <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+              <tbody className="divide-y divide-border text-ink-secondary">
+                {filteredApplications.map((app) => (
+                  <tr key={app.id} className="hover:bg-canvas/60 transition-colors">
                     <td className="px-6 py-4">
-                      <div className="font-bold text-slate-900 text-sm">{app.job_title}</div>
-                      <div className="flex items-center gap-1.5 text-slate-500 mt-0.5 font-medium">
-                        <Building className="w-3.5 h-3.5 text-slate-400" />
+                      <div className="font-bold text-ink text-sm">{app.job_title}</div>
+                      <div className="flex items-center gap-1.5 text-ink-muted mt-0.5 font-medium">
+                        <Building2 className="w-3.5 h-3.5" />
                         <span>{app.company_name}</span>
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-1.5 text-slate-700">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                      <div className="flex items-center gap-1.5 text-ink">
+                        <MapPin className="w-3.5 h-3.5 text-ink-muted" />
                         <span>{app.location}</span>
                       </div>
-                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 border border-slate-200 text-slate-600 font-medium">
+                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[11px] bg-subtle border border-border text-ink-secondary">
                         {app.job_type}
                       </span>
                     </td>
                     <td className="px-6 py-4">
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="font-mono font-bold text-ink tabular-nums">
                         {app.match_percentage}%
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-slate-500 font-mono">
+                    <td className="px-6 py-4 space-y-1.5">
+                      <StatusBadge status={app.status} />
+                      <StageProgress status={app.status} />
+                    </td>
+                    <td className="px-6 py-4 text-ink-muted font-mono">
                       {new Date(app.applied_at).toLocaleDateString()}
                     </td>
-                    <td className="px-6 py-4">
-                      <span className={`inline-flex items-center px-2.5 py-1 rounded border text-xs ${getStatusBadge(app.status)}`}>
-                        {app.status}
-                      </span>
+                    <td className="px-6 py-4 text-right">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleInspectJob(app.job_id)}
+                      >
+                        View Drive
+                      </Button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+
+          {/* Intentional Mobile Card Layout */}
+          <div className="md:hidden space-y-3">
+            {filteredApplications.map((app) => (
+              <div
+                key={app.id}
+                className="bg-surface rounded-lg border border-border p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-ink">{app.job_title}</h3>
+                    <p className="text-xs text-ink-secondary font-medium mt-0.5">
+                      {app.company_name} • {app.location}
+                    </p>
+                  </div>
+                  <StatusBadge status={app.status} />
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-2 border-t border-border">
+                  <StageProgress status={app.status} />
+                  <span className="font-mono font-semibold text-ink tabular-nums">
+                    {app.match_percentage}% match
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-xs text-ink-muted">
+                  <span className="font-mono">
+                    Applied {new Date(app.applied_at).toLocaleDateString()}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleInspectJob(app.job_id)}
+                    className="font-semibold text-brand-600 hover:underline"
+                  >
+                    View Drive →
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
+
+      <JobDetailModal job={inspectedJob} onClose={() => setInspectedJob(null)} />
     </div>
   );
 };

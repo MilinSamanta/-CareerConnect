@@ -1,402 +1,387 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { getJobsApi, applyToJobApi, getJobMatchDetailsApi } from '../../services/api';
-import { Job, MatchResult } from '../../types';
-import { 
-  Search, 
-  MapPin, 
-  Building, 
-  Filter, 
-  CheckCircle2, 
-  ArrowRight, 
+import { getJobsApi, getJobByIdApi } from '../../services/api';
+import { Job } from '../../types';
+import {
+  Search,
+  MapPin,
+  Building2,
+  ArrowRight,
+  CheckCircle2,
   X,
-  Check
+  Briefcase,
+  Calendar,
+  SlidersHorizontal,
 } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { SkeletonBlock } from '../../components/ui/Skeleton';
+import { JobDetailModal } from '../../components/jobs/JobDetailModal';
+
+type SortOption = 'latest' | 'match' | 'deadline';
 
 export const JobBoard: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Search & Filter
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedType, setSelectedType] = useState('All');
-  const [selectedLocation, setSelectedLocation] = useState('');
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
+  const [selectedLocation, setSelectedLocation] = useState(searchParams.get('location') || '');
+  const [selectedType, setSelectedType] = useState(searchParams.get('type') || 'All');
+  const [skillFilter, setSkillFilter] = useState(searchParams.get('skill') || '');
+  const [sortBy, setSortBy] = useState<SortOption>(
+    isAuthenticated && user?.role === 'student' ? 'match' : 'latest'
+  );
 
-  // Modal State
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
-  const [matchDetails, setMatchDetails] = useState<MatchResult | null>(null);
-  const [loadingMatch, setLoadingMatch] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [applySuccess, setApplySuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadJobs();
-  }, [selectedType]);
-
-  const loadJobs = async () => {
+  const loadJobs = async (opts?: {
+    q?: string;
+    location?: string;
+    type?: string;
+    skill?: string;
+  }) => {
     setLoading(true);
     setError(null);
+    const qVal = opts?.q !== undefined ? opts.q : searchQuery;
+    const locVal = opts?.location !== undefined ? opts.location : selectedLocation;
+    const typeVal = opts?.type !== undefined ? opts.type : selectedType;
+    const skillVal = opts?.skill !== undefined ? opts.skill : skillFilter;
+
     try {
-      const typeParam = selectedType === 'All' ? undefined : selectedType;
       const data = await getJobsApi({
-        q: searchQuery.trim() || undefined,
-        location: selectedLocation.trim() || undefined,
-        job_type: typeParam,
+        q: qVal.trim() || undefined,
+        location: locVal.trim() || undefined,
+        job_type: typeVal === 'All' ? undefined : typeVal,
+        skill: skillVal.trim() || undefined,
       });
       setJobs(data);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load recruitment drives.');
+      setError(err.response?.data?.detail || 'Failed to load campus recruitment drives.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    loadJobs();
+  // Debounced auto-fetch when search/location/type/skill changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadJobs();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, selectedLocation, selectedType, skillFilter, isAuthenticated]);
+
+  // Open deep-linked job if ?jobId= is present
+  useEffect(() => {
+    const jobIdParam = searchParams.get('jobId');
+    if (!jobIdParam) return;
+    const parsedId = parseInt(jobIdParam, 10);
+    if (Number.isNaN(parsedId)) return;
+
+    const match = jobs.find((j) => j.id === parsedId);
+    if (match) {
+      setSelectedJob(match);
+    } else {
+      getJobByIdApi(parsedId)
+        .then((j) => setSelectedJob(j))
+        .catch(() => {});
+    }
+  }, [searchParams, jobs.length]);
+
+  const sortedJobs = useMemo(() => {
+    const copy = [...jobs];
+    if (sortBy === 'match') {
+      copy.sort((a, b) => (b.match_percentage ?? -1) - (a.match_percentage ?? -1));
+    } else if (sortBy === 'deadline') {
+      copy.sort((a, b) => {
+        const da = a.deadline ? new Date(a.deadline).getTime() : Number.MAX_SAFE_INTEGER;
+        const db = b.deadline ? new Date(b.deadline).getTime() : Number.MAX_SAFE_INTEGER;
+        return da - db;
+      });
+    } else {
+      copy.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    }
+    return copy;
+  }, [jobs, sortBy]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    selectedLocation.trim() !== '' ||
+    selectedType !== 'All' ||
+    skillFilter.trim() !== '';
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setSelectedLocation('');
+    setSelectedType('All');
+    setSkillFilter('');
+    setSearchParams({});
   };
 
-  const handleOpenJobModal = async (job: Job) => {
-    setSelectedJob(job);
-    setApplySuccess(null);
-    if (isAuthenticated && user?.role === 'student') {
-      setLoadingMatch(true);
-      try {
-        const details = await getJobMatchDetailsApi(job.id);
-        setMatchDetails(details);
-      } catch {
-        setMatchDetails(null);
-      } finally {
-        setLoadingMatch(false);
-      }
+  const handleCloseModal = () => {
+    setSelectedJob(null);
+    if (searchParams.has('jobId')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('jobId');
+      setSearchParams(next, { replace: true });
     }
   };
 
-  const handleApply = async () => {
-    if (!selectedJob) return;
-    setApplying(true);
-    setError(null);
-    try {
-      await applyToJobApi(selectedJob.id);
-      setApplySuccess('Application successfully registered for this recruitment drive.');
-      // Refresh job list to reflect applied status
-      await loadJobs();
-      setSelectedJob((prev) => (prev ? { ...prev, has_applied: true } : null));
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Could not submit application.');
-    } finally {
-      setApplying(false);
-    }
+  const handleApplied = (jobId: number) => {
+    setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, has_applied: true } : j)));
+    setSelectedJob((prev) => (prev && prev.id === jobId ? { ...prev, has_applied: true } : prev));
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Campus Recruitment Opportunities
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Explore approved placement drives, inspect requirements, and evaluate transparent skill compatibility
-        </p>
-      </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <PageHeader
+        eyebrow="Campus Drives"
+        title="Recruitment Opportunities"
+        description="Browse active campus placements and internships, inspect required competencies, and evaluate your deterministic skill overlap."
+        actions={
+          <div className="text-xs font-mono text-ink-muted bg-surface border border-border px-3 py-1.5 rounded-md tabular-nums">
+            {sortedJobs.length} active drive{sortedJobs.length === 1 ? '' : 's'}
+          </div>
+        }
+      />
 
-      {/* Filter / Search Bar */}
-      <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm space-y-3">
-        <form onSubmit={handleSearch} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-4 relative">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+      {/* Search & Filter Toolbar */}
+      <div className="bg-surface p-4 rounded-lg border border-border space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div className="md:col-span-4 relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-ink-muted">
               <Search className="w-4 h-4" />
             </div>
             <input
               type="text"
-              placeholder="Search role, company, or skills..."
+              placeholder="Search role, company, or keywords..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-1 focus:ring-slate-900 transition-colors"
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-md border border-border-strong bg-surface text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
             />
           </div>
 
-          <div className="sm:col-span-3">
+          <div className="md:col-span-3 relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-ink-muted">
+              <MapPin className="w-4 h-4" />
+            </div>
             <input
               type="text"
-              placeholder="Filter location (e.g. Bengaluru)..."
+              placeholder="Location (e.g. Bengaluru, Remote)"
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-1 focus:ring-slate-900 transition-colors"
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-md border border-border-strong bg-surface text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
             />
           </div>
 
-          <div className="sm:col-span-3">
+          <div className="md:col-span-2">
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition-colors"
+              aria-label="Filter by job type"
+              className="w-full px-3 py-2 text-sm rounded-md border border-border-strong bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
             >
-              <option value="All">All Job Types</option>
+              <option value="All">All Types</option>
               <option value="Full-time">Full-time</option>
               <option value="Internship">Internship</option>
               <option value="Contract">Contract</option>
             </select>
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="md:col-span-3 flex items-center gap-2">
+            <div className="relative flex-1">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-ink-muted">
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+              </div>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                aria-label="Sort job drives"
+                className="w-full pl-8 pr-3 py-2 text-sm rounded-md border border-border-strong bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+              >
+                {isAuthenticated && user?.role === 'student' && (
+                  <option value="match">Sort: Best Skill Match</option>
+                )}
+                <option value="latest">Sort: Latest Posted</option>
+                <option value="deadline">Sort: Deadline Soonest</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {(hasActiveFilters || skillFilter) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-ink-muted">Active filters:</span>
+              {skillFilter && (
+                <Badge tone="brand">
+                  Skill: {skillFilter}
+                  <button
+                    type="button"
+                    onClick={() => setSkillFilter('')}
+                    className="ml-1 hover:text-brand-900"
+                    aria-label="Clear skill filter"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </Badge>
+              )}
+              {selectedType !== 'All' && <Badge tone="neutral">{selectedType}</Badge>}
+              {selectedLocation && <Badge tone="neutral">{selectedLocation}</Badge>}
+              {searchQuery && <Badge tone="neutral">“{searchQuery}”</Badge>}
+            </div>
             <button
-              type="submit"
-              className="w-full py-2 px-4 rounded-md text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition-colors flex items-center justify-center gap-1.5"
+              type="button"
+              onClick={clearFilters}
+              className="text-brand-600 font-semibold hover:underline"
             >
-              <Filter className="w-3.5 h-3.5" />
-              <span>Filter Postings</span>
+              Reset all filters
             </button>
           </div>
-        </form>
+        )}
       </div>
 
       {error && (
-        <div className="p-4 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-800">
-          {error}
+        <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-between gap-4 text-xs text-rose-900">
+          <span>{error}</span>
+          <Button variant="outline" size="sm" onClick={() => loadJobs()}>
+            Retry
+          </Button>
         </div>
       )}
 
-      {/* Job Cards Grid */}
+      {/* Listings */}
       {loading ? (
-        <div className="py-16 text-center">
-          <div className="inline-block w-8 h-8 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
-          <p className="mt-3 text-xs text-slate-500 font-medium">Loading opportunities...</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {[...Array(4)].map((_, i) => (
+            <SkeletonBlock key={i} className="h-52 w-full" />
+          ))}
         </div>
-      ) : jobs.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-lg border border-slate-200 text-xs text-slate-500">
-          No job drives match your current search criteria.
-        </div>
+      ) : sortedJobs.length === 0 ? (
+        <EmptyState
+          icon={<Briefcase className="w-5 h-5" />}
+          title="No placement drives match these filters"
+          description="Try broadening your location, job type, or search keywords to see all active campus opportunities."
+          action={
+            hasActiveFilters ? (
+              <Button variant="outline" size="sm" onClick={clearFilters}>
+                Clear all filters
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {jobs.map((job) => (
-            <div
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {sortedJobs.map((job) => (
+            <article
               key={job.id}
-              onClick={() => handleOpenJobModal(job)}
-              className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm hover:border-slate-300 transition-colors flex flex-col justify-between cursor-pointer space-y-4"
+              className="bg-surface rounded-lg border border-border hover:border-border-strong transition-colors p-5 flex flex-col justify-between gap-4"
             >
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-sm leading-snug">{job.title}</h3>
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1 font-medium">
-                      <Building className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{job.company_name}</span>
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-ink leading-snug">{job.title}</h2>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary mt-1">
+                      <span className="inline-flex items-center gap-1 font-medium text-ink">
+                        <Building2 className="w-3.5 h-3.5 text-ink-muted" />
+                        {job.company_name}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-ink-muted" />
+                        {job.location}
+                      </span>
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                  <Badge tone="neutral" className="flex-shrink-0">
                     {job.job_type}
-                  </span>
+                  </Badge>
                 </div>
 
-                <div className="flex items-center space-x-3 text-xs text-slate-500">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400" /> {job.location}
-                  </span>
-                  <span>•</span>
-                  <span className="font-mono text-slate-700">{job.salary_range || 'Competitive'}</span>
-                </div>
-
-                <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                <p className="text-xs text-ink-secondary line-clamp-2 leading-relaxed">
                   {job.description}
                 </p>
 
-                <div className="pt-2 flex flex-wrap gap-1.5">
-                  {job.required_skills.slice(0, 4).map((s, idx) => (
-                    <span key={idx} className="px-2 py-0.5 rounded text-[11px] bg-slate-50 border border-slate-200 text-slate-700 font-medium">
-                      {s}
-                    </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {job.required_skills.slice(0, 5).map((skill, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSkillFilter(skill)}
+                      title={`Filter by ${skill}`}
+                      className="px-2 py-0.5 rounded text-[11px] font-medium bg-canvas border border-border text-ink-secondary hover:border-brand-300 hover:text-brand-700 transition-colors"
+                    >
+                      {skill}
+                    </button>
                   ))}
-                  {job.required_skills.length > 4 && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] text-slate-400 font-medium">
-                      +{job.required_skills.length - 4} more
+                  {job.required_skills.length > 5 && (
+                    <span className="text-[11px] text-ink-muted px-1">
+                      +{job.required_skills.length - 5} more
                     </span>
                   )}
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                {job.match_percentage !== null && job.match_percentage !== undefined ? (
-                  <span className="font-mono font-bold text-slate-900 bg-slate-50 px-2 py-1 rounded border border-slate-200">
-                    {job.match_percentage}% Skill Overlap
+              <div className="pt-3.5 border-t border-border flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="font-mono font-semibold text-ink tabular-nums">
+                    {job.salary_range || 'Competitive'}
                   </span>
-                ) : (
-                  <span className="text-[11px] text-slate-400">Sign in to view match score</span>
-                )}
+                  {job.deadline && (
+                    <span className="inline-flex items-center gap-1 text-ink-muted font-mono text-[11px]">
+                      <Calendar className="w-3 h-3" />
+                      {new Date(job.deadline).toLocaleDateString()}
+                    </span>
+                  )}
+                </div>
 
-                {job.has_applied ? (
-                  <span className="inline-flex items-center text-xs font-semibold text-emerald-700">
-                    <Check className="w-3.5 h-3.5 mr-1" /> Applied
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center font-semibold text-slate-900 group-hover:underline">
-                    View Details <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                  </span>
-                )}
+                <div className="flex items-center gap-3">
+                  {job.match_percentage !== null && job.match_percentage !== undefined && (
+                    <span
+                      className={`font-mono text-xs font-bold px-2 py-0.5 rounded border tabular-nums ${
+                        job.match_percentage >= 75
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : job.match_percentage >= 50
+                          ? 'bg-brand-50 text-brand-700 border-brand-200'
+                          : 'bg-subtle text-ink-secondary border-border'
+                      }`}
+                    >
+                      {job.match_percentage}% match
+                    </span>
+                  )}
+
+                  {job.has_applied ? (
+                    <Badge tone="success" className="font-semibold">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Applied
+                    </Badge>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedJob(job)}
+                      iconRight={<ArrowRight className="w-3.5 h-3.5" />}
+                    >
+                      Inspect Drive
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}
 
-      {/* Job Details Inspection Modal */}
-      {selectedJob && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white max-w-2xl w-full rounded-lg border border-slate-200 shadow-xl p-6 space-y-6 max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex items-start justify-between pb-4 border-b border-slate-100">
-              <div className="space-y-1">
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
-                  {selectedJob.job_type}
-                </span>
-                <h2 className="text-xl font-bold text-slate-900">{selectedJob.title}</h2>
-                <div className="flex items-center space-x-3 text-xs text-slate-500">
-                  <span className="font-medium text-slate-800">{selectedJob.company_name}</span>
-                  <span>•</span>
-                  <span>{selectedJob.location}</span>
-                  <span>•</span>
-                  <span className="font-mono">{selectedJob.salary_range || 'Competitive'}</span>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedJob(null)}
-                className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {applySuccess && (
-              <div className="p-3.5 rounded-md bg-emerald-50 border border-emerald-200 flex items-center space-x-2 text-xs text-emerald-800">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>{applySuccess}</span>
-              </div>
-            )}
-
-            {/* Match Breakdown Card (if student logged in) */}
-            {isAuthenticated && user?.role === 'student' && (
-              <div className="p-4 rounded-md bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-900">
-                    Deterministic Skill Overlap Breakdown
-                  </span>
-                  {matchDetails && (
-                    <span className="font-mono font-bold text-sm text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
-                      {matchDetails.match_percentage}% Match
-                    </span>
-                  )}
-                </div>
-
-                {loadingMatch ? (
-                  <p className="text-xs text-slate-500">Evaluating required skills...</p>
-                ) : matchDetails ? (
-                  <div className="space-y-2 text-xs">
-                    <div>
-                      <span className="text-[11px] font-semibold text-slate-500 block mb-1">
-                        Matching Skills ({matchDetails.matching_skills.length})
-                      </span>
-                      {matchDetails.matching_skills.length === 0 ? (
-                        <p className="text-slate-400 italic">None</p>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {matchDetails.matching_skills.map((s, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              ✓ {s}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <span className="text-[11px] font-semibold text-slate-500 block mb-1">
-                        Missing Required Skills ({matchDetails.missing_skills.length})
-                      </span>
-                      {matchDetails.missing_skills.length === 0 ? (
-                        <p className="text-emerald-700 font-medium">All required skills present.</p>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {matchDetails.missing_skills.map((s, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded text-[11px] font-medium bg-rose-50 text-rose-800 border border-rose-200">
-                              ✕ {s}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <p className="text-[10px] text-slate-400 pt-1">
-                      {matchDetails.disclaimer}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            )}
-
-            {/* Full Job Description */}
-            <div className="space-y-2 text-xs text-slate-700 leading-relaxed">
-              <span className="font-bold text-slate-900 text-sm block">Job Description & Responsibilities</span>
-              <p className="whitespace-pre-line">{selectedJob.description}</p>
-            </div>
-
-            {/* Requirements & Experience */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-700 pt-2 border-t border-slate-100">
-              <div>
-                <span className="font-bold text-slate-900 block mb-1">Minimum Qualification</span>
-                <p>{selectedJob.minimum_qualification || 'B.Tech / B.E. / MCA'}</p>
-              </div>
-              <div>
-                <span className="font-bold text-slate-900 block mb-1">Experience Level</span>
-                <p>{selectedJob.experience_required || 'Entry Level'}</p>
-              </div>
-            </div>
-
-            {/* Preferred Skills */}
-            {selectedJob.preferred_skills.length > 0 && (
-              <div className="space-y-1 text-xs">
-                <span className="font-bold text-slate-900 block">Preferred Additional Competencies</span>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {selectedJob.preferred_skills.map((p, idx) => (
-                    <span key={idx} className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[11px]">
-                      {p}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Action Buttons */}
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-xs text-slate-500 font-mono">
-                {selectedJob.deadline ? `Deadline: ${new Date(selectedJob.deadline).toLocaleDateString()}` : 'Rolling admissions'}
-              </span>
-
-              {isAuthenticated && user?.role === 'student' ? (
-                selectedJob.has_applied ? (
-                  <span className="px-4 py-2 rounded-md text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200">
-                    Application Submitted
-                  </span>
-                ) : (
-                  <button
-                    onClick={handleApply}
-                    disabled={applying}
-                    className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition-colors"
-                  >
-                    {applying ? 'Submitting Application...' : 'Submit Application'}
-                  </button>
-                )
-              ) : (
-                <span className="text-xs text-slate-500 italic">
-                  Sign in as a student to apply
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <JobDetailModal
+        job={selectedJob}
+        onClose={handleCloseModal}
+        onApplied={handleApplied}
+      />
     </div>
   );
 };
