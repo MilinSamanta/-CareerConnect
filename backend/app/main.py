@@ -1,11 +1,12 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.config import settings
-from app.database import engine, Base
-import app.models  # Ensures all SQLAlchemy models are registered
+from app.database import init_database
+import app.models  # noqa: F401 - Ensures all SQLAlchemy models are registered
 from app.routes import api_router
 
 logging.basicConfig(
@@ -14,16 +15,18 @@ logging.basicConfig(
 )
 logger = logging.getLogger("careerconnect")
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Ensure database schema tables are created
     try:
-        logger.info("Initializing relational database schema tables...")
-        Base.metadata.create_all(bind=engine)
-        logger.info("Database schema tables successfully initialized.")
+        logger.info("Initializing database connection and relational schema tables...")
+        await asyncio.to_thread(init_database)
+        logger.info("Database initialization complete.")
     except Exception as exc:
-        logger.error(f"Error initializing database schema: {exc}")
+        logger.error(f"Database startup initialization failed: {exc}")
+        raise
     yield
+
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -44,6 +47,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 # Global Exception Handler
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -53,8 +57,10 @@ async def global_exception_handler(request: Request, exc: Exception):
         content={"detail": "Internal server error occurred. Please contact the administrator."},
     )
 
+
 # Mount all API endpoints under /api
 app.include_router(api_router, prefix=settings.API_PREFIX)
+
 
 @app.get("/", tags=["Root"])
 def root():
@@ -64,6 +70,7 @@ def root():
         "docs_url": "/docs",
         "health_check": f"{settings.API_PREFIX}/health"
     }
+
 
 if __name__ == "__main__":
     import uvicorn
