@@ -1,8 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { getSkillGapAnalysisApi } from '../../services/api';
-import { SkillGapAnalysisResponse } from '../../types';
-import { BookOpen, ExternalLink, TrendingUp, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { getSkillGapAnalysisApi, getSkillRoadmapsApi } from '../../services/api';
+import { RecommendedSkillRoadmap, SkillGapAnalysisResponse } from '../../types';
+import {
+  BookOpen,
+  ExternalLink,
+  TrendingUp,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+  Compass,
+  Wrench,
+  X,
+} from 'lucide-react';
 import {
   BarChart,
   Bar,
@@ -17,17 +27,122 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { SkeletonBlock } from '../../components/ui/Skeleton';
 
+function parseTargetSkills(rawSkillsParam: string | null): string[] {
+  if (!rawSkillsParam) return [];
+  const seen = new Set<string>();
+  const parsed: string[] = [];
+
+  for (const part of rawSkillsParam.split(',')) {
+    const clean = part.trim();
+    if (!clean || clean.length > 80) continue;
+    const norm = clean.toLowerCase();
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    parsed.push(clean);
+  }
+  return parsed;
+}
+
+function sanitizeHttpsUrl(url?: string | null): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+const RoadmapCard: React.FC<{ roadmap: RecommendedSkillRoadmap }> = ({ roadmap }) => {
+  const safeDocUrl = sanitizeHttpsUrl(roadmap.documentation_url);
+
+  return (
+    <article className="p-4 sm:p-5 rounded-lg border border-border bg-canvas space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[11px] font-semibold text-brand-700">
+              #{roadmap.market_demand_rank}
+            </span>
+            <h3 className="font-bold text-sm text-ink">{roadmap.skill_name}</h3>
+            <Badge tone="neutral">{roadmap.category}</Badge>
+            {!roadmap.is_curated && (
+              <Badge tone="warning">General Track</Badge>
+            )}
+          </div>
+          <p className="text-xs text-ink-secondary leading-relaxed">{roadmap.learning_guide}</p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <Link
+            to={`/jobs?skill=${encodeURIComponent(roadmap.skill_name)}`}
+            className="px-2.5 py-1.5 rounded-md text-xs font-medium border border-border-strong bg-surface text-ink-secondary hover:text-ink transition-colors"
+          >
+            Matching Drives
+          </Link>
+          {safeDocUrl && (
+            <a
+              href={safeDocUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white hover:bg-brand-700 transition-colors"
+            >
+              <span>Official Docs</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
+        </div>
+      </div>
+
+      {roadmap.learning_steps.length > 0 && (
+        <ol className="space-y-1.5 pt-2 border-t border-border text-xs text-ink-secondary">
+          {roadmap.learning_steps.map((step, idx) => (
+            <li key={idx} className="flex items-start gap-2">
+              <span className="font-mono text-[11px] font-semibold text-brand-700 mt-0.5">
+                {idx + 1}.
+              </span>
+              <span className="leading-relaxed">{step}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {roadmap.practical_exercise && (
+        <div className="p-3 rounded-md bg-surface border border-border text-xs flex items-start gap-2">
+          <Wrench className="w-3.5 h-3.5 text-brand-600 flex-shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold text-ink">Practice Exercise: </span>
+            <span className="text-ink-secondary">{roadmap.practical_exercise}</span>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+};
+
 export const SkillGapAnalysis: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawSkillsParam = searchParams.get('skills');
+  const rawJobTitle = searchParams.get('jobTitle')?.trim() || '';
+
+  const targetSkills = useMemo(() => parseTargetSkills(rawSkillsParam), [rawSkillsParam]);
+  const hasSkillsParam = rawSkillsParam !== null;
+
   const [data, setData] = useState<SkillGapAnalysisResponse | null>(null);
+  const [jobRoadmaps, setJobRoadmaps] = useState<RecommendedSkillRoadmap[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadGapAnalysis = async () => {
+  const loadData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await getSkillGapAnalysisApi();
-      setData(res);
+      const [gapRes, targetedRes] = await Promise.all([
+        getSkillGapAnalysisApi(),
+        targetSkills.length > 0 ? getSkillRoadmapsApi(targetSkills) : Promise.resolve([]),
+      ]);
+      setData(gapRes);
+      setJobRoadmaps(targetedRes);
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to compute skill gap diagnostic.');
     } finally {
@@ -36,8 +151,13 @@ export const SkillGapAnalysis: React.FC = () => {
   };
 
   useEffect(() => {
-    loadGapAnalysis();
-  }, []);
+    loadData();
+  }, [rawSkillsParam]);
+
+  const clearTargetedFilter = () => {
+    setSearchParams({}, { replace: true });
+    setJobRoadmaps([]);
+  };
 
   if (loading) {
     return (
@@ -61,7 +181,7 @@ export const SkillGapAnalysis: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="p-5 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-between gap-4 text-sm text-rose-900">
           <span>{error || 'Unable to retrieve skill gap diagnostic.'}</span>
-          <Button variant="outline" size="sm" onClick={loadGapAnalysis}>
+          <Button variant="outline" size="sm" onClick={loadData}>
             Retry
           </Button>
         </div>
@@ -81,8 +201,8 @@ export const SkillGapAnalysis: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <PageHeader
         eyebrow="Skill Readiness"
-        title="Campus Skill Gap Diagnostic"
-        description="Compares your verified profile skills against aggregated requirements from every active campus recruitment drive."
+        title="Campus Skill Gap Diagnostic & Learning Roadmaps"
+        description="Compares your verified profile skills against active campus drive requirements and provides structured study tracks."
         actions={
           <Link to="/student/profile">
             <Button variant="outline" size="sm" iconRight={<ArrowRight className="w-3.5 h-3.5" />}>
@@ -91,6 +211,65 @@ export const SkillGapAnalysis: React.FC = () => {
           </Link>
         }
       />
+
+      {/* Job-Specific Missing Skills Roadmap Section */}
+      {hasSkillsParam && targetSkills.length === 0 && (
+        <div className="p-4 rounded-lg bg-surface border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-secondary">
+          <span>
+            No valid skill parameters were provided in the URL. Showing your campus-wide skill gap diagnostic below.
+          </span>
+          <button
+            type="button"
+            onClick={clearTargetedFilter}
+            className="text-brand-600 font-semibold hover:underline whitespace-nowrap"
+          >
+            Clear URL parameters
+          </button>
+        </div>
+      )}
+
+      {targetSkills.length > 0 && (
+        <section
+          aria-label="Job-specific learning roadmap"
+          className="bg-surface p-6 rounded-lg border border-brand-200 space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand-600">
+                <Compass className="w-4 h-4" />
+                <span>Targeted Job Preparation Roadmap</span>
+              </div>
+              <h2 className="text-lg font-bold text-ink">
+                {rawJobTitle ? `Missing Skills for ${rawJobTitle}` : 'Missing Skills Learning Roadmap'}
+              </h2>
+              <p className="text-xs text-ink-muted">
+                Showing {jobRoadmaps.length} targeted roadmap{jobRoadmaps.length === 1 ? '' : 's'} for:{' '}
+                <span className="font-medium text-ink">{targetSkills.join(', ')}</span>
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={clearTargetedFilter}
+              iconLeft={<X className="w-3.5 h-3.5" />}
+            >
+              Show All Campus Gaps
+            </Button>
+          </div>
+
+          {jobRoadmaps.length === 0 ? (
+            <div className="py-8 text-center text-xs text-ink-muted">
+              No roadmaps available for the requested skills.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {jobRoadmaps.map((roadmap, idx) => (
+                <RoadmapCard key={`${roadmap.skill_name}-${idx}`} roadmap={roadmap} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Top Diagnostic Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -164,12 +343,12 @@ export const SkillGapAnalysis: React.FC = () => {
           <p className="text-xs text-ink-secondary leading-relaxed">
             CareerConnect aggregates every required skill across active campus postings, ranks
             them by drive frequency, and compares that demand against your verified skill inventory.
-            Recommended guides link directly to official technical documentation.
+            Curated tracks link directly to official project documentation.
           </p>
         </div>
       </div>
 
-      {/* Market Demand & Documentation Roadmaps */}
+      {/* Market Demand & Global Recommended Tracks */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Chart */}
         <div className="lg:col-span-6 bg-surface p-6 rounded-lg border border-border space-y-5">
@@ -211,7 +390,6 @@ export const SkillGapAnalysis: React.FC = () => {
             </div>
           )}
 
-          {/* Coverage breakdown list */}
           {data.market_in_demand_skills.length > 0 && (
             <div className="pt-4 border-t border-border space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
@@ -245,12 +423,12 @@ export const SkillGapAnalysis: React.FC = () => {
           )}
         </div>
 
-        {/* Curated Documentation Roadmaps */}
+        {/* Global Recommended Learning Tracks */}
         <div className="lg:col-span-6 bg-surface p-6 rounded-lg border border-border space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-ink flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-brand-600" />
-              <span>Recommended Learning Tracks</span>
+              <span>Campus-Wide Recommended Tracks</span>
             </h2>
             <span className="text-xs text-ink-muted">Official documentation</span>
           </div>
@@ -266,41 +444,7 @@ export const SkillGapAnalysis: React.FC = () => {
           ) : (
             <div className="space-y-3">
               {data.recommended_roadmaps.map((roadmap, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 rounded-lg border border-border bg-canvas flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold text-brand-700">
-                        #{roadmap.market_demand_rank}
-                      </span>
-                      <span className="font-bold text-sm text-ink">{roadmap.skill_name}</span>
-                      <Badge tone="neutral">{roadmap.category}</Badge>
-                    </div>
-                    <p className="text-xs text-ink-secondary leading-relaxed">
-                      {roadmap.learning_guide}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <Link
-                      to={`/jobs?skill=${encodeURIComponent(roadmap.skill_name)}`}
-                      className="px-2.5 py-1.5 rounded-md text-xs font-medium border border-border-strong bg-surface text-ink-secondary hover:text-ink transition-colors"
-                    >
-                      Matching Drives
-                    </Link>
-                    <a
-                      href={roadmap.documentation_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white hover:bg-brand-700 transition-colors"
-                    >
-                      <span>Docs</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                </div>
+                <RoadmapCard key={`${roadmap.skill_name}-${idx}`} roadmap={roadmap} />
               ))}
             </div>
           )}

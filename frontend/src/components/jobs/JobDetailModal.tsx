@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Building2,
   MapPin,
@@ -28,6 +28,7 @@ interface JobDetailModalProps {
 export const JobDetailModal: React.FC<JobDetailModalProps> = ({ job, onClose, onApplied }) => {
   const { user, isAuthenticated } = useAuth();
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [matchDetails, setMatchDetails] = useState<MatchResult | null>(null);
   const [loadingMatch, setLoadingMatch] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -66,6 +67,15 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({ job, onClose, on
     } finally {
       setApplying(false);
     }
+  };
+
+  const handleViewRoadmaps = () => {
+    if (!matchDetails || matchDetails.missing_skills.length === 0) return;
+    const params = new URLSearchParams({
+      skills: matchDetails.missing_skills.join(','),
+      jobTitle: job.title,
+    });
+    navigate(`/student/skill-gaps?${params.toString()}`);
   };
 
   return (
@@ -195,14 +205,14 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({ job, onClose, on
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted">
                   <span>{matchDetails.disclaimer}</span>
                   {matchDetails.missing_skills.length > 0 && (
-                    <Link
-                      to="/student/skill-gaps"
-                      onClick={onClose}
+                    <button
+                      type="button"
+                      onClick={handleViewRoadmaps}
                       className="text-brand-600 font-semibold hover:underline inline-flex items-center gap-1 whitespace-nowrap"
                     >
                       <span>View Learning Roadmaps</span>
                       <ArrowRight className="w-3 h-3" />
-                    </Link>
+                    </button>
                   )}
                 </div>
               </div>

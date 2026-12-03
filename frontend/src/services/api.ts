@@ -10,6 +10,7 @@ import {
   JobCreatePayload,
   JobUpdatePayload,
   MatchResult, 
+  RecommendedSkillRoadmap,
   SkillGapAnalysisResponse, 
   Application, 
   StudentDashboardStats, 
@@ -156,6 +157,13 @@ export const getJobMatchDetailsApi = async (jobId: number): Promise<MatchResult>
 
 export const getSkillGapAnalysisApi = async (): Promise<SkillGapAnalysisResponse> => {
   const res = await apiClient.get<SkillGapAnalysisResponse>('/matching/skills/gap-analysis');
+  return res.data;
+};
+
+export const getSkillRoadmapsApi = async (skills: string[]): Promise<RecommendedSkillRoadmap[]> => {
+  const res = await apiClient.get<RecommendedSkillRoadmap[]>('/matching/skills/roadmaps', {
+    params: { skills: skills.join(',') },
+  });
   return res.data;
 };
 

@@ -127,8 +127,11 @@ export interface RecommendedSkillRoadmap {
   skill_name: string;
   category: string;
   market_demand_rank: number;
-  documentation_url: string;
+  documentation_url?: string | null;
   learning_guide: string;
+  learning_steps: string[];
+  practical_exercise?: string | null;
+  is_curated: boolean;
 }
 
 export interface SkillGapAnalysisResponse {
