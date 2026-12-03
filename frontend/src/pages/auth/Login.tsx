@@ -15,6 +15,13 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 
+const devEnv = import.meta.env as ImportMetaEnv & {
+  VITE_DEMO_STUDENT_EMAIL?: string;
+  VITE_DEMO_STUDENT_PASSWORD?: string;
+  VITE_DEMO_ADMIN_EMAIL?: string;
+  VITE_DEMO_ADMIN_PASSWORD?: string;
+};
+
 export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,13 +66,25 @@ export const Login: React.FC = () => {
     }
   };
 
+  const showDevDemoQuickFill =
+    import.meta.env.DEV &&
+    Boolean(
+      (devEnv.VITE_DEMO_STUDENT_EMAIL && devEnv.VITE_DEMO_STUDENT_PASSWORD) ||
+        (devEnv.VITE_DEMO_ADMIN_EMAIL && devEnv.VITE_DEMO_ADMIN_PASSWORD)
+    );
+
   const fillDemoAccount = (role: 'student' | 'admin') => {
-    if (role === 'student') {
-      setEmail('rahul.sharma@college.edu');
-      setPassword('Student@123456');
-    } else {
-      setEmail('admin@careerconnect.edu');
-      setPassword('Admin@123456');
+    if (!import.meta.env.DEV) return;
+    if (role === 'student' && devEnv.VITE_DEMO_STUDENT_EMAIL && devEnv.VITE_DEMO_STUDENT_PASSWORD) {
+      setEmail(devEnv.VITE_DEMO_STUDENT_EMAIL);
+      setPassword(devEnv.VITE_DEMO_STUDENT_PASSWORD);
+    } else if (
+      role === 'admin' &&
+      devEnv.VITE_DEMO_ADMIN_EMAIL &&
+      devEnv.VITE_DEMO_ADMIN_PASSWORD
+    ) {
+      setEmail(devEnv.VITE_DEMO_ADMIN_EMAIL);
+      setPassword(devEnv.VITE_DEMO_ADMIN_PASSWORD);
     }
     setError(null);
   };
@@ -192,33 +211,39 @@ export const Login: React.FC = () => {
               </Button>
             </form>
 
-            {/* Demonstration Accounts Helper */}
-            <div className="pt-5 border-t border-border space-y-2.5">
-              <div className="flex items-center justify-between text-[11px] text-ink-muted">
-                <span className="font-semibold uppercase tracking-wider">
-                  Demonstration Accounts
-                </span>
-                <span>Pre-seeded dev credentials</span>
+            {/* Development-only Demo Quick-Fill Helper (stripped from production builds) */}
+            {import.meta.env.DEV && showDevDemoQuickFill && (
+              <div className="pt-5 border-t border-border space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                  <span className="font-semibold uppercase tracking-wider">
+                    Local Dev Quick Fill
+                  </span>
+                  <span>Configured via .env.development.local</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {devEnv.VITE_DEMO_STUDENT_EMAIL && devEnv.VITE_DEMO_STUDENT_PASSWORD && (
+                    <button
+                      type="button"
+                      onClick={() => fillDemoAccount('student')}
+                      className="py-2 px-3 text-xs font-medium text-ink bg-canvas hover:bg-subtle rounded-md border border-border flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <UserCheck className="w-3.5 h-3.5 text-brand-600" />
+                      <span>Student Dev Account</span>
+                    </button>
+                  )}
+                  {devEnv.VITE_DEMO_ADMIN_EMAIL && devEnv.VITE_DEMO_ADMIN_PASSWORD && (
+                    <button
+                      type="button"
+                      onClick={() => fillDemoAccount('admin')}
+                      className="py-2 px-3 text-xs font-medium text-ink bg-canvas hover:bg-subtle rounded-md border border-border flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
+                      <span>Admin Dev Account</span>
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => fillDemoAccount('student')}
-                  className="py-2 px-3 text-xs font-medium text-ink bg-canvas hover:bg-subtle rounded-md border border-border flex items-center justify-center gap-2 transition-colors"
-                >
-                  <UserCheck className="w-3.5 h-3.5 text-brand-600" />
-                  <span>Student Demo (Rahul)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fillDemoAccount('admin')}
-                  className="py-2 px-3 text-xs font-medium text-ink bg-canvas hover:bg-subtle rounded-md border border-border flex items-center justify-center gap-2 transition-colors"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
-                  <span>Placement Officer Demo</span>
-                </button>
-              </div>
-            </div>
+            )}
 
             <div className="text-center text-xs text-ink-secondary pt-1">
               New graduating student?{' '}
