@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
@@ -12,6 +13,36 @@ from app.utils.security import (
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+def _authenticate_and_issue_token(email: str, password: str, db: Session) -> Token:
+    """
+    Shared credential verification and JWT issuance logic for JSON login and OAuth2 token routes.
+    """
+    user = db.query(User).filter(User.email == email.lower().strip()).first()
+    if not user or not verify_password(password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is currently inactive"
+        )
+
+    access_token = create_access_token(subject=user.id, role=user.role)
+
+    return Token(
+        access_token=access_token,
+        token_type="bearer",
+        role=user.role,
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email
+    )
 
 @router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
 def register_student(payload: UserRegister, db: Session = Depends(get_db)):
@@ -70,32 +101,21 @@ def register_student(payload: UserRegister, db: Session = Depends(get_db)):
 @router.post("/login", response_model=Token)
 def login(payload: UserLogin, db: Session = Depends(get_db)):
     """
-    Authenticates student or administrator credentials and returns a JWT token.
+    Authenticates student or administrator credentials via JSON and returns a JWT token.
     """
-    user = db.query(User).filter(User.email == payload.email.lower().strip()).first()
-    if not user or not verify_password(payload.password, user.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
+    return _authenticate_and_issue_token(payload.email, payload.password, db)
 
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is currently inactive"
-        )
 
-    access_token = create_access_token(subject=user.id, role=user.role)
-
-    return Token(
-        access_token=access_token,
-        token_type="bearer",
-        role=user.role,
-        user_id=user.id,
-        full_name=user.full_name,
-        email=user.email
-    )
+@router.post("/token", response_model=Token)
+def login_oauth2_token(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    """
+    OAuth2 password-flow compatible token endpoint for Swagger UI Authorize.
+    Treats the OAuth2 `username` form field as the user's institutional email.
+    """
+    return _authenticate_and_issue_token(form_data.username, form_data.password, db)
 
 @router.get("/me", response_model=UserResponse)
 def get_current_user_profile(current_user: User = Depends(get_current_user)):
