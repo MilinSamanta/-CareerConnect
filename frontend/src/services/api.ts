@@ -11,7 +11,9 @@ import {
   JobUpdatePayload,
   MatchResult, 
   RecommendedSkillRoadmap,
-  SkillGapAnalysisResponse, 
+  SkillGapAnalysisResponse,
+  RoadmapProgressSummary,
+  LearningProgressListResponse,
   Application, 
   StudentDashboardStats, 
   AdminDashboardStats, 
@@ -163,6 +165,41 @@ export const getSkillGapAnalysisApi = async (): Promise<SkillGapAnalysisResponse
 export const getSkillRoadmapsApi = async (skills: string[]): Promise<RecommendedSkillRoadmap[]> => {
   const res = await apiClient.get<RecommendedSkillRoadmap[]>('/matching/skills/roadmaps', {
     params: { skills: skills.join(',') },
+  });
+  return res.data;
+};
+
+// Learning Progress Tracking APIs
+export const getAllLearningProgressApi = async (): Promise<LearningProgressListResponse> => {
+  const res = await apiClient.get<LearningProgressListResponse>('/learning-progress');
+  return res.data;
+};
+
+export const getRoadmapProgressApi = async (skill: string): Promise<RoadmapProgressSummary> => {
+  const res = await apiClient.get<RoadmapProgressSummary>('/learning-progress/roadmap', {
+    params: { skill },
+  });
+  return res.data;
+};
+
+export const completeLearningStepApi = async (
+  skillName: string,
+  stepId: string
+): Promise<RoadmapProgressSummary> => {
+  const res = await apiClient.post<RoadmapProgressSummary>('/learning-progress/steps/complete', {
+    skill_name: skillName,
+    step_id: stepId,
+  });
+  return res.data;
+};
+
+export const incompleteLearningStepApi = async (
+  skillName: string,
+  stepId: string
+): Promise<RoadmapProgressSummary> => {
+  const res = await apiClient.post<RoadmapProgressSummary>('/learning-progress/steps/incomplete', {
+    skill_name: skillName,
+    step_id: stepId,
   });
   return res.data;
 };

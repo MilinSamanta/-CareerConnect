@@ -18,3 +18,4 @@ class User(Base):
     # Relationships
     student_profile = relationship("StudentProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
     applications = relationship("Application", back_populates="student", cascade="all, delete-orphan")
+    learning_progress = relationship("LearningStepProgress", back_populates="student", cascade="all, delete-orphan")

@@ -131,15 +131,43 @@ export interface LearningResource {
 
 export interface RecommendedSkillRoadmap {
   skill_name: string;
+  roadmap_key?: string;
   category: string;
   market_demand_rank: number;
   documentation_url?: string | null;
   learning_guide: string;
   learning_steps: string[];
+  step_ids?: string[];
   practical_exercise?: string | null;
   practical_exercises?: string[];
   additional_resources?: LearningResource[];
   is_curated: boolean;
+}
+
+export interface StepProgressItem {
+  step_id: string;
+  completed: boolean;
+  completed_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface RoadmapProgressSummary {
+  roadmap_key: string;
+  skill_name: string;
+  total_steps: number;
+  completed_steps: number;
+  completed_step_ids: string[];
+  progress_percentage: number;
+  is_completed: boolean;
+  next_incomplete_step_id?: string | null;
+  step_statuses: StepProgressItem[];
+  last_updated_at?: string | null;
+}
+
+export interface LearningProgressListResponse {
+  items: RoadmapProgressSummary[];
+  total_roadmaps_tracked: number;
+  total_completed_roadmaps: number;
 }
 
 export interface SkillGapAnalysisResponse {

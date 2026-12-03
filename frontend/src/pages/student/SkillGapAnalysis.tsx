@@ -1,7 +1,20 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getSkillGapAnalysisApi, getSkillRoadmapsApi } from '../../services/api';
-import { LearningResource, RecommendedSkillRoadmap, SkillGapAnalysisResponse } from '../../types';
+import {
+  getSkillGapAnalysisApi,
+  getSkillRoadmapsApi,
+  getAllLearningProgressApi,
+  completeLearningStepApi,
+  incompleteLearningStepApi,
+} from '../../services/api';
+import {
+  LearningResource,
+  RecommendedSkillRoadmap,
+  RoadmapProgressSummary,
+  SkillGapAnalysisResponse,
+} from '../../types';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import {
   BookOpen,
   ExternalLink,
@@ -12,6 +25,10 @@ import {
   Compass,
   Wrench,
   X,
+  Check,
+  Loader2,
+  Play,
+  Award,
 } from 'lucide-react';
 import {
   BarChart,
@@ -53,7 +70,32 @@ function sanitizeHttpsUrl(url?: string | null): string | null {
   }
 }
 
-const RoadmapCard: React.FC<{ roadmap: RecommendedSkillRoadmap }> = ({ roadmap }) => {
+function getRoadmapKey(roadmap: RecommendedSkillRoadmap): string {
+  return (roadmap.roadmap_key || roadmap.skill_name).trim().toLowerCase();
+}
+
+function getStepIds(roadmap: RecommendedSkillRoadmap): string[] {
+  if (roadmap.step_ids && roadmap.step_ids.length === roadmap.learning_steps.length) {
+    return roadmap.step_ids;
+  }
+  return roadmap.learning_steps.map((_, idx) => `step-${idx + 1}`);
+}
+
+interface RoadmapCardProps {
+  roadmap: RecommendedSkillRoadmap;
+  progress?: RoadmapProgressSummary;
+  savingStepKeys: Record<string, boolean>;
+  cardError?: string | null;
+  onToggleStep: (roadmap: RecommendedSkillRoadmap, stepId: string, markComplete: boolean) => void;
+}
+
+const RoadmapCard: React.FC<RoadmapCardProps> = ({
+  roadmap,
+  progress,
+  savingStepKeys,
+  cardError,
+  onToggleStep,
+}) => {
   const safeDocUrl = sanitizeHttpsUrl(roadmap.documentation_url);
   const safeResources = (roadmap.additional_resources || [])
     .map((res) => ({ ...res, safeUrl: sanitizeHttpsUrl(res.url) }))
@@ -65,6 +107,57 @@ const RoadmapCard: React.FC<{ roadmap: RecommendedSkillRoadmap }> = ({ roadmap }
       : roadmap.practical_exercise
       ? [roadmap.practical_exercise]
       : [];
+
+  const roadmapKey = getRoadmapKey(roadmap);
+  const stepIds = getStepIds(roadmap);
+  const completedSet = new Set(progress?.completed_step_ids || []);
+  const totalSteps = stepIds.length;
+  const completedSteps = stepIds.filter((sid) => completedSet.has(sid)).length;
+  const progressPercentage =
+    progress && progress.total_steps === totalSteps
+      ? progress.progress_percentage
+      : totalSteps > 0
+      ? Math.round((completedSteps / totalSteps) * 1000) / 10
+      : 0;
+  const isCompleted = totalSteps > 0 && completedSteps === totalSteps;
+  const nextIncompleteStepId =
+    progress?.next_incomplete_step_id && !completedSet.has(progress.next_incomplete_step_id)
+      ? progress.next_incomplete_step_id
+      : stepIds.find((sid) => !completedSet.has(sid)) || null;
+
+  const stepButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const stepContainerRefs = useRef<Record<string, HTMLLIElement | null>>({});
+  const [highlightedStepId, setHighlightedStepId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleContinueLearning = () => {
+    if (!nextIncompleteStepId) return;
+    const containerEl = stepContainerRefs.current[nextIncompleteStepId];
+    const buttonEl = stepButtonRefs.current[nextIncompleteStepId];
+
+    if (containerEl) {
+      containerEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (buttonEl) {
+      buttonEl.focus({ preventScroll: true });
+    }
+
+    setHighlightedStepId(nextIncompleteStepId);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedStepId(null);
+    }, 2200);
+  };
 
   return (
     <article className="p-4 sm:p-5 rounded-lg border border-border bg-canvas space-y-3">
@@ -78,6 +171,9 @@ const RoadmapCard: React.FC<{ roadmap: RecommendedSkillRoadmap }> = ({ roadmap }
             <Badge tone="neutral">{roadmap.category}</Badge>
             {!roadmap.is_curated && (
               <Badge tone="warning">General Track</Badge>
+            )}
+            {isCompleted && (
+              <Badge tone="success">Completed</Badge>
             )}
           </div>
           <p className="text-xs text-ink-secondary leading-relaxed">{roadmap.learning_guide}</p>
@@ -104,16 +200,132 @@ const RoadmapCard: React.FC<{ roadmap: RecommendedSkillRoadmap }> = ({ roadmap }
         </div>
       </div>
 
+      {/* Persistent Learning Progress Bar & Actions */}
+      {totalSteps > 0 && (
+        <div className="p-3 rounded-md bg-surface border border-border space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-ink">
+                {completedSteps} of {totalSteps} steps completed
+              </span>
+              <span className="font-mono font-bold text-brand-700 tabular-nums">
+                {progressPercentage}%
+              </span>
+            </div>
+
+            {!isCompleted && nextIncompleteStepId && (
+              <button
+                type="button"
+                onClick={handleContinueLearning}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-200 hover:bg-brand-100 transition-colors"
+              >
+                <Play className="w-3 h-3" />
+                <span>Continue Learning</span>
+              </button>
+            )}
+          </div>
+
+          <div
+            role="progressbar"
+            aria-label={`${roadmap.skill_name} learning progress`}
+            aria-valuenow={progressPercentage}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="w-full h-2 rounded-full bg-subtle overflow-hidden"
+          >
+            <div
+              className={`h-full transition-all duration-300 rounded-full ${
+                isCompleted ? 'bg-emerald-600' : 'bg-brand-600'
+              }`}
+              style={{ width: `${Math.min(100, Math.max(0, progressPercentage))}%` }}
+            />
+          </div>
+
+          {isCompleted && (
+            <div className="flex items-center gap-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5">
+              <Award className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+              <span>
+                Roadmap completed! You finished all {totalSteps} steps for {roadmap.skill_name}.
+              </span>
+            </div>
+          )}
+
+          {cardError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded px-2.5 py-1.5"
+            >
+              <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+              <span>{cardError}</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {roadmap.learning_steps.length > 0 && (
         <ol className="space-y-1.5 pt-2 border-t border-border text-xs text-ink-secondary">
-          {roadmap.learning_steps.map((step, idx) => (
-            <li key={idx} className="flex items-start gap-2">
-              <span className="font-mono text-[11px] font-semibold text-brand-700 mt-0.5">
-                {idx + 1}.
-              </span>
-              <span className="leading-relaxed">{step}</span>
-            </li>
-          ))}
+          {roadmap.learning_steps.map((step, idx) => {
+            const stepId = stepIds[idx];
+            const isDone = completedSet.has(stepId);
+            const isSaving = Boolean(savingStepKeys[`${roadmapKey}:${stepId}`]);
+            const isNext = !isCompleted && nextIncompleteStepId === stepId;
+            const isHighlighted = highlightedStepId === stepId;
+
+            return (
+              <li
+                key={stepId}
+                ref={(el) => {
+                  stepContainerRefs.current[stepId] = el;
+                }}
+                className={`flex items-start gap-2.5 p-1.5 rounded-md transition-colors ${
+                  isHighlighted
+                    ? 'bg-brand-50 ring-2 ring-brand-400'
+                    : isDone
+                    ? 'bg-emerald-50/40'
+                    : 'hover:bg-surface/80'
+                }`}
+              >
+                <button
+                  ref={(el) => {
+                    stepButtonRefs.current[stepId] = el;
+                  }}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isDone}
+                  aria-label={`Mark step ${idx + 1} for ${roadmap.skill_name} as ${
+                    isDone ? 'incomplete' : 'complete'
+                  }`}
+                  disabled={isSaving}
+                  onClick={() => onToggleStep(roadmap, stepId, !isDone)}
+                  className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+                    isDone
+                      ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-surface border-border-strong hover:border-brand-600'
+                  } ${isSaving ? 'opacity-60 cursor-wait' : 'cursor-pointer'}`}
+                >
+                  {isSaving ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : isDone ? (
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  ) : null}
+                </button>
+
+                <div className="flex-1 min-w-0 leading-relaxed">
+                  <span className="font-mono text-[11px] font-semibold text-brand-700 mr-1.5">
+                    {idx + 1}.
+                  </span>
+                  <span className={isDone ? 'line-through text-ink-muted' : 'text-ink-secondary'}>
+                    {step}
+                  </span>
+                  {isNext && completedSteps > 0 && (
+                    <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-brand-50 text-brand-700 border border-brand-200">
+                      Next step
+                    </span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ol>
       )}
 
@@ -167,6 +379,8 @@ const RoadmapCard: React.FC<{ roadmap: RecommendedSkillRoadmap }> = ({ roadmap }
 };
 
 export const SkillGapAnalysis: React.FC = () => {
+  const { user } = useAuth();
+  const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawSkillsParam = searchParams.get('skills');
   const rawJobTitle = searchParams.get('jobTitle')?.trim() || '';
@@ -176,19 +390,57 @@ export const SkillGapAnalysis: React.FC = () => {
 
   const [data, setData] = useState<SkillGapAnalysisResponse | null>(null);
   const [jobRoadmaps, setJobRoadmaps] = useState<RecommendedSkillRoadmap[]>([]);
+  const [progressByKey, setProgressByKey] = useState<Record<string, RoadmapProgressSummary>>({});
+  const [savingStepKeys, setSavingStepKeys] = useState<Record<string, boolean>>({});
+  const [cardErrors, setCardErrors] = useState<Record<string, string | null>>({});
+  const [progressSyncError, setProgressSyncError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const syncProgressOnly = async () => {
+    setProgressSyncError(null);
+    try {
+      const progressRes = await getAllLearningProgressApi();
+      const mapped: Record<string, RoadmapProgressSummary> = {};
+      for (const item of progressRes.items) {
+        mapped[item.roadmap_key] = item;
+      }
+      setProgressByKey(mapped);
+    } catch (err: any) {
+      setProgressSyncError(
+        err.response?.data?.detail || 'Could not sync saved learning progress from server.'
+      );
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
     setError(null);
+    setProgressSyncError(null);
     try {
-      const [gapRes, targetedRes] = await Promise.all([
+      const [gapRes, targetedRes, progressResult] = await Promise.all([
         getSkillGapAnalysisApi(),
         targetSkills.length > 0 ? getSkillRoadmapsApi(targetSkills) : Promise.resolve([]),
+        getAllLearningProgressApi()
+          .then((res) => ({ ok: true as const, res }))
+          .catch((err) => ({ ok: false as const, err })),
       ]);
+
       setData(gapRes);
       setJobRoadmaps(targetedRes);
+
+      if (progressResult.ok) {
+        const mapped: Record<string, RoadmapProgressSummary> = {};
+        for (const item of progressResult.res.items) {
+          mapped[item.roadmap_key] = item;
+        }
+        setProgressByKey(mapped);
+      } else {
+        setProgressSyncError(
+          progressResult.err?.response?.data?.detail ||
+            'Could not load saved learning progress. You can retry syncing below.'
+        );
+      }
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to compute skill gap diagnostic.');
     } finally {
@@ -198,7 +450,40 @@ export const SkillGapAnalysis: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [rawSkillsParam]);
+  }, [rawSkillsParam, user?.id]);
+
+  const handleToggleStep = async (
+    roadmap: RecommendedSkillRoadmap,
+    stepId: string,
+    markComplete: boolean
+  ) => {
+    const roadmapKey = getRoadmapKey(roadmap);
+    const stepLockKey = `${roadmapKey}:${stepId}`;
+    setSavingStepKeys((prev) => ({ ...prev, [stepLockKey]: true }));
+    setCardErrors((prev) => ({ ...prev, [roadmapKey]: null }));
+
+    try {
+      const updated = markComplete
+        ? await completeLearningStepApi(roadmap.skill_name, stepId)
+        : await incompleteLearningStepApi(roadmap.skill_name, stepId);
+
+      setProgressByKey((prev) => ({
+        ...prev,
+        [updated.roadmap_key]: updated,
+      }));
+    } catch (err: any) {
+      const msg =
+        err.response?.data?.detail || 'Unable to save step progress. Please check your connection.';
+      setCardErrors((prev) => ({ ...prev, [roadmapKey]: msg }));
+      showToast(msg, 'error');
+    } finally {
+      setSavingStepKeys((prev) => {
+        const next = { ...prev };
+        delete next[stepLockKey];
+        return next;
+      });
+    }
+  };
 
   const clearTargetedFilter = () => {
     setSearchParams({}, { replace: true });
@@ -248,7 +533,7 @@ export const SkillGapAnalysis: React.FC = () => {
       <PageHeader
         eyebrow="Skill Readiness"
         title="Campus Skill Gap Diagnostic & Learning Roadmaps"
-        description="Compares your verified profile skills against active campus drive requirements and provides structured study tracks."
+        description="Compares your verified profile skills against active campus drive requirements and tracks your step-by-step preparation."
         actions={
           <Link to="/student/profile">
             <Button variant="outline" size="sm" iconRight={<ArrowRight className="w-3.5 h-3.5" />}>
@@ -257,6 +542,18 @@ export const SkillGapAnalysis: React.FC = () => {
           </Link>
         }
       />
+
+      {progressSyncError && (
+        <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-700 flex-shrink-0" />
+            <span>{progressSyncError}</span>
+          </div>
+          <Button variant="outline" size="sm" onClick={syncProgressOnly}>
+            Retry Sync
+          </Button>
+        </div>
+      )}
 
       {/* Job-Specific Missing Skills Roadmap Section */}
       {hasSkillsParam && targetSkills.length === 0 && (
@@ -309,9 +606,19 @@ export const SkillGapAnalysis: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {jobRoadmaps.map((roadmap, idx) => (
-                <RoadmapCard key={`${roadmap.skill_name}-${idx}`} roadmap={roadmap} />
-              ))}
+              {jobRoadmaps.map((roadmap, idx) => {
+                const roadmapKey = getRoadmapKey(roadmap);
+                return (
+                  <RoadmapCard
+                    key={`${roadmapKey}-${idx}`}
+                    roadmap={roadmap}
+                    progress={progressByKey[roadmapKey]}
+                    savingStepKeys={savingStepKeys}
+                    cardError={cardErrors[roadmapKey]}
+                    onToggleStep={handleToggleStep}
+                  />
+                );
+              })}
             </div>
           )}
         </section>
@@ -389,7 +696,7 @@ export const SkillGapAnalysis: React.FC = () => {
           <p className="text-xs text-ink-secondary leading-relaxed">
             CareerConnect aggregates every required skill across active campus postings, ranks
             them by drive frequency, and compares that demand against your verified skill inventory.
-            Curated tracks link directly to official project documentation.
+            Curated tracks link directly to official project documentation and save step progress to your account.
           </p>
         </div>
       </div>
@@ -476,7 +783,7 @@ export const SkillGapAnalysis: React.FC = () => {
               <BookOpen className="w-4 h-4 text-brand-600" />
               <span>Campus-Wide Recommended Tracks</span>
             </h2>
-            <span className="text-xs text-ink-muted">Official documentation</span>
+            <span className="text-xs text-ink-muted">Persistent progress saved</span>
           </div>
 
           {data.recommended_roadmaps.length === 0 ? (
@@ -489,9 +796,19 @@ export const SkillGapAnalysis: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-3">
-              {data.recommended_roadmaps.map((roadmap, idx) => (
-                <RoadmapCard key={`${roadmap.skill_name}-${idx}`} roadmap={roadmap} />
-              ))}
+              {data.recommended_roadmaps.map((roadmap, idx) => {
+                const roadmapKey = getRoadmapKey(roadmap);
+                return (
+                  <RoadmapCard
+                    key={`${roadmapKey}-${idx}`}
+                    roadmap={roadmap}
+                    progress={progressByKey[roadmapKey]}
+                    savingStepKeys={savingStepKeys}
+                    cardError={cardErrors[roadmapKey]}
+                    onToggleStep={handleToggleStep}
+                  />
+                );
+              })}
             </div>
           )}
         </div>

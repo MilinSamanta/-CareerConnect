@@ -494,11 +494,56 @@ CURATED_LEARNING_GUIDES: Dict[str, dict] = {
 }
 
 CANONICAL_SKILL_IDS: Dict[str, str] = {}
+CANONICAL_DISPLAY_NAMES: Dict[str, str] = {
+    "python": "Python",
+    "sql": "SQL",
+    "postgresql": "PostgreSQL",
+    "mysql": "MySQL",
+    "mongodb": "MongoDB",
+    "redis": "Redis",
+    "react": "React",
+    "next.js": "Next.js",
+    "javascript": "JavaScript",
+    "typescript": "TypeScript",
+    "html": "HTML",
+    "css": "CSS",
+    "tailwind css": "Tailwind CSS",
+    "vite": "Vite",
+    "fastapi": "FastAPI",
+    "django": "Django",
+    "flask": "Flask",
+    "node.js": "Node.js",
+    "express": "Express",
+    "java": "Java",
+    "spring boot": "Spring Boot",
+    "c++": "C++",
+    "c#": "C#",
+    "go": "Go",
+    "docker": "Docker",
+    "kubernetes": "Kubernetes",
+    "linux": "Linux",
+    "bash": "Bash",
+    "git": "Git",
+    "github": "GitHub",
+    "ci/cd": "CI/CD",
+    "aws": "AWS",
+    "azure": "Azure",
+    "gcp": "GCP",
+    "pandas": "Pandas",
+    "numpy": "NumPy",
+    "excel": "Excel",
+    "power bi": "Power BI",
+    "tableau": "Tableau",
+    "rest api": "REST API",
+    "graphql": "GraphQL",
+    "nginx": "NGINX",
+}
 
 
 def _register_curated_aliases(canonical_id: str, aliases: List[str], guide: dict) -> None:
     """Register one shared curated guide under multiple normalized aliases."""
     guide_with_id = {**guide, "canonical_id": canonical_id}
+    CANONICAL_DISPLAY_NAMES[canonical_id] = aliases[0]
     for alias in aliases:
         norm = normalize_skill(alias)
         CURATED_LEARNING_GUIDES[norm] = guide_with_id
@@ -586,15 +631,15 @@ _register_curated_aliases(
 )
 
 for _canon_id, _alias_group in [
-    ("postgresql", ["postgresql", "postgres"]),
-    ("react", ["react", "react.js"]),
-    ("html", ["html", "html5"]),
-    ("css", ["css", "css3"]),
-    ("tailwind css", ["tailwind css", "tailwind"]),
-    ("go", ["go", "golang"]),
-    ("gcp", ["gcp", "google cloud"]),
+    ("postgresql", ["PostgreSQL", "Postgres"]),
+    ("react", ["React", "React.js"]),
+    ("html", ["HTML", "HTML5"]),
+    ("css", ["CSS", "CSS3"]),
+    ("tailwind css", ["Tailwind CSS", "Tailwind"]),
+    ("go", ["Go", "Golang"]),
+    ("gcp", ["GCP", "Google Cloud"]),
 ]:
-    _base = CURATED_LEARNING_GUIDES.get(_alias_group[0])
+    _base = CURATED_LEARNING_GUIDES.get(_alias_group[0].lower())
     if _base:
         _register_curated_aliases(_canon_id, _alias_group, _base)
 
@@ -605,13 +650,27 @@ def get_canonical_guide_key(skill_name: str) -> str:
     return CANONICAL_SKILL_IDS.get(norm, norm)
 
 
+def resolve_display_name_for_key(roadmap_key: str) -> str:
+    """Resolve a canonical roadmap key back to a clean display label."""
+    if roadmap_key in CANONICAL_DISPLAY_NAMES:
+        return CANONICAL_DISPLAY_NAMES[roadmap_key]
+    return roadmap_key.strip()
+
+
+def build_step_ids(step_count: int) -> List[str]:
+    """Generate deterministic step identifiers (step-1 .. step-N) for a roadmap."""
+    return [f"step-{idx}" for idx in range(1, step_count + 1)]
+
+
 def build_roadmap_for_skill(skill_name: str, rank: int) -> RecommendedSkillRoadmap:
     """
     Build a structured roadmap entry for a single skill using curated official/educational
     documentation when available, without inventing fake URLs for uncurated skills.
     """
-    clean_name = skill_name.strip()
+    raw_clean = skill_name.strip()
+    clean_name = CANONICAL_DISPLAY_NAMES[raw_clean.lower()] if raw_clean.lower() == "problem_solving" else raw_clean
     norm = normalize_skill(clean_name)
+    canonical_key = get_canonical_guide_key(clean_name)
     curated = CURATED_LEARNING_GUIDES.get(norm)
 
     if curated and is_valid_https_url(curated.get("url")):
@@ -624,21 +683,30 @@ def build_roadmap_for_skill(skill_name: str, rank: int) -> RecommendedSkillRoadm
             for res in curated.get("resources", [])
             if is_valid_https_url(res.get("url"))
         ]
+        steps = list(curated.get("steps", []))
         return RecommendedSkillRoadmap(
             skill_name=clean_name,
+            roadmap_key=canonical_key,
             category=curated["category"],
             market_demand_rank=rank,
             documentation_url=curated["url"],
             learning_guide=curated["guide"],
-            learning_steps=list(curated.get("steps", [])),
+            learning_steps=steps,
+            step_ids=build_step_ids(len(steps)),
             practical_exercise=curated.get("exercise"),
             practical_exercises=list(curated.get("exercises", [])),
             additional_resources=valid_resources,
             is_curated=True,
         )
 
+    fallback_steps = [
+        f"Review core terminology, setup, and foundational concepts of {clean_name}.",
+        f"Follow a structured starter guide from the official {clean_name} vendor or project docs.",
+        f"Verify competency by applying {clean_name} in a small, testable project module.",
+    ]
     return RecommendedSkillRoadmap(
         skill_name=clean_name,
+        roadmap_key=canonical_key,
         category="Technical Competency",
         market_demand_rank=rank,
         documentation_url=None,
@@ -646,11 +714,8 @@ def build_roadmap_for_skill(skill_name: str, rank: int) -> RecommendedSkillRoadm
             f"No curated official link is registered for '{clean_name}' yet. "
             f"Study the core concepts, syntax/tooling fundamentals, and build a small applied sample."
         ),
-        learning_steps=[
-            f"Review core terminology, setup, and foundational concepts of {clean_name}.",
-            f"Follow a structured starter guide from the official {clean_name} vendor or project docs.",
-            f"Verify competency by applying {clean_name} in a small, testable project module.",
-        ],
+        learning_steps=fallback_steps,
+        step_ids=build_step_ids(len(fallback_steps)),
         practical_exercise=f"Create a focused mini-project or documented note demonstrating {clean_name}.",
         practical_exercises=[],
         additional_resources=[],

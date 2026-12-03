@@ -30,11 +30,13 @@ class LearningResource(BaseModel):
 
 class RecommendedSkillRoadmap(BaseModel):
     skill_name: str
+    roadmap_key: str = ""
     category: str
     market_demand_rank: int
     documentation_url: Optional[str] = None
     learning_guide: str
     learning_steps: List[str] = []
+    step_ids: List[str] = []
     practical_exercise: Optional[str] = None
     practical_exercises: List[str] = []
     additional_resources: List[LearningResource] = []
