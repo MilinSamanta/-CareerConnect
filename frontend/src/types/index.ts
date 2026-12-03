@@ -123,6 +123,12 @@ export interface SkillMarketDemand {
   percentage_of_jobs: number;
 }
 
+export interface LearningResource {
+  title: string;
+  url: string;
+  source: string;
+}
+
 export interface RecommendedSkillRoadmap {
   skill_name: string;
   category: string;
@@ -131,6 +137,8 @@ export interface RecommendedSkillRoadmap {
   learning_guide: string;
   learning_steps: string[];
   practical_exercise?: string | null;
+  practical_exercises?: string[];
+  additional_resources?: LearningResource[];
   is_curated: boolean;
 }
 

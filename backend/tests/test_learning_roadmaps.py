@@ -10,8 +10,10 @@ from app.models.student import StudentProfile
 from app.models.user import User
 from app.services.matching_service import (
     CURATED_LEARNING_GUIDES,
+    build_roadmap_for_skill,
     build_roadmaps_for_skills,
     is_valid_https_url,
+    perform_skill_gap_analysis,
 )
 from app.utils.security import get_password_hash
 
@@ -23,6 +25,73 @@ def test_all_curated_guides_have_valid_https_urls_and_steps():
         assert "developer.mozilla.org/en-US/search" not in guide["url"]
         assert len(guide["steps"]) >= 2
         assert bool(guide["exercise"])
+        for res in guide.get("resources", []):
+            assert is_valid_https_url(res.get("url")), f"Invalid resource URL for {skill}: {res}"
+            assert bool(res.get("title")) and bool(res.get("source"))
+
+
+def test_problem_solving_guide_structure_and_resources():
+    roadmap = build_roadmap_for_skill("Problem Solving", rank=1)
+    assert roadmap.skill_name == "Problem Solving"
+    assert roadmap.is_curated is True
+    assert "No curated official link is registered" not in roadmap.learning_guide
+    assert is_valid_https_url(roadmap.documentation_url)
+    assert len(roadmap.learning_steps) == 8
+
+    joined_steps = " ".join(roadmap.learning_steps).lower()
+    expected_topics = [
+        "fundamentals",
+        "time and space complexity",
+        "arrays and strings",
+        "searching and sorting",
+        "hash maps and sets",
+        "recursion",
+        "basic data structures",
+        "common algorithmic patterns",
+    ]
+    for topic in expected_topics:
+        assert topic in joined_steps, f"Missing learning path topic: {topic}"
+
+    resource_urls = [r.url for r in roadmap.additional_resources]
+    assert len(resource_urls) >= 4
+    assert all(is_valid_https_url(url) for url in resource_urls)
+    assert any("visualgo.net" in url for url in resource_urls)
+    assert any("docs.python.org" in url for url in resource_urls)
+    assert any("ocw.mit.edu" in url or "runestone.academy" in url for url in resource_urls)
+
+    assert bool(roadmap.practical_exercise)
+    assert len(roadmap.practical_exercises) >= 3
+    assert all("expected outcome:" in ex.lower() for ex in roadmap.practical_exercises)
+
+
+def test_problem_solving_aliases_map_to_same_guide_without_duplicates():
+    aliases = [
+        "Problem Solving",
+        "Data Structures and Algorithms",
+        "DSA",
+        "Algorithmic Problem Solving",
+        "Data Structures",
+        "Algorithms",
+    ]
+    baseline = build_roadmap_for_skill("Problem Solving", rank=1)
+    for alias in aliases:
+        rm = build_roadmap_for_skill(alias, rank=1)
+        assert rm.skill_name == alias
+        assert rm.is_curated is True
+        assert rm.documentation_url == baseline.documentation_url
+        assert rm.learning_guide == baseline.learning_guide
+        assert rm.learning_steps == baseline.learning_steps
+        assert rm.practical_exercise == baseline.practical_exercise
+        assert rm.practical_exercises == baseline.practical_exercises
+        assert rm.additional_resources == baseline.additional_resources
+
+    deduped = build_roadmaps_for_skills(aliases + ["Python", "Postgres", "PostgreSQL"])
+    assert [r.skill_name for r in deduped] == ["Problem Solving", "Python", "Postgres"]
+
+    reversed_order = build_roadmaps_for_skills(["DSA", "Problem Solving", "Python"])
+    assert [r.skill_name for r in reversed_order] == ["DSA", "Python"]
+    assert reversed_order[0].is_curated is True
+    assert reversed_order[0].documentation_url == baseline.documentation_url
 
 
 def test_build_roadmaps_for_skills_does_not_cap_at_eight_and_handles_invalid_inputs():
@@ -181,7 +250,25 @@ def test_roadmaps_and_gap_analysis_endpoints(tmp_path):
             assert uncurated_data[1]["is_curated"] is True
             assert uncurated_data[1]["documentation_url"].startswith("https://")
 
-            # 4. Global gap-analysis endpoint remains intact
+            # 4. Alias deduplication & Problem Solving HTTP response check
+            ps_res = client.get(
+                "/api/matching/skills/roadmaps",
+                params={
+                    "skills": "Problem Solving,DSA,Data Structures and Algorithms,Algorithmic Problem Solving,Python"
+                },
+                headers=headers,
+            )
+            assert ps_res.status_code == 200
+            ps_data = ps_res.json()
+            assert [r["skill_name"] for r in ps_data] == ["Problem Solving", "Python"]
+            ps_card = ps_data[0]
+            assert ps_card["is_curated"] is True
+            assert ps_card["documentation_url"].startswith("https://")
+            assert len(ps_card["learning_steps"]) == 8
+            assert len(ps_card["practical_exercises"]) >= 3
+            assert len(ps_card["additional_resources"]) >= 4
+
+            # 5. Global gap-analysis endpoint remains intact
             gap_res = client.get("/api/matching/skills/gap-analysis", headers=headers)
             assert gap_res.status_code == 200
             gap_data = gap_res.json()
@@ -190,4 +277,58 @@ def test_roadmaps_and_gap_analysis_endpoints(tmp_path):
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_global_gap_analysis_deduplicates_problem_solving_aliases(tmp_path):
+    db_url = f"sqlite:///{(tmp_path / 'test_gap_alias.db').as_posix()}"
+    engine = create_engine(db_url, connect_args={"check_same_thread": False})
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
+
+    db = TestingSessionLocal()
+    try:
+        student = User(
+            email="gap.alias@college.edu",
+            hashed_password=get_password_hash("StudentPass#2026!"),
+            full_name="Gap Alias Student",
+            role="student",
+            is_active=True,
+        )
+        db.add(student)
+        db.flush()
+        db.add(
+            StudentProfile(
+                user_id=student.id,
+                college_name="NIT Test",
+                department="CSE",
+                graduation_year=2026,
+            )
+        )
+
+        job = Job(
+            title="SDE I",
+            company_name="AlgoCorp",
+            description="Strong DSA & problem-solving fundamentals required.",
+            location="Bengaluru",
+            job_type="Full-time",
+            is_active=True,
+        )
+        db.add(job)
+        db.flush()
+        for skill in ["Problem Solving", "DSA", "Data Structures and Algorithms", "Python"]:
+            db.add(JobSkill(job_id=job.id, skill_name=skill, is_required=True))
+        db.commit()
+
+        analysis = perform_skill_gap_analysis(student_id=student.id, db=db)
+        roadmap_names = [r.skill_name for r in analysis.recommended_roadmaps]
+        assert len(roadmap_names) == 2
+        assert "Python" in roadmap_names
+        ps_count = sum(
+            1
+            for r in analysis.recommended_roadmaps
+            if r.skill_name in {"Problem Solving", "DSA", "Data Structures and Algorithms"}
+        )
+        assert ps_count == 1
+    finally:
+        db.close()
         engine.dispose()

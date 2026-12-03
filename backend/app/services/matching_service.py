@@ -5,6 +5,7 @@ from sqlalchemy import func
 from app.models.job import Job, JobSkill
 from app.models.student import StudentSkill
 from app.schemas.matching import (
+    LearningResource,
     MatchResult,
     SkillMarketDemand,
     RecommendedSkillRoadmap,
@@ -19,6 +20,11 @@ def is_valid_https_url(url: Optional[str]) -> bool:
         return False
     parsed = urlparse(url.strip())
     return parsed.scheme == "https" and bool(parsed.netloc) and "." in parsed.netloc
+
+
+def normalize_skill(name: str) -> str:
+    """Normalize skill name for case-insensitive matching."""
+    return name.strip().lower()
 
 
 # Curated, authoritative official learning references for common campus technical skills
@@ -46,17 +52,6 @@ CURATED_LEARNING_GUIDES: Dict[str, dict] = {
         "exercise": "Design a 3-table schema (students, jobs, applications) and query top match rates per department.",
     },
     "postgresql": {
-        "category": "Databases",
-        "url": "https://www.postgresql.org/docs/current/",
-        "guide": "Official PostgreSQL documentation covering schema design, indexing, and administration.",
-        "steps": [
-            "Learn psql CLI basics, roles, connection strings, and SSL connection modes.",
-            "Study transactions (ACID), isolation levels, and foreign-key cascade behavior.",
-            "Inspect query plans using EXPLAIN ANALYZE to resolve sequential scan bottlenecks.",
-        ],
-        "exercise": "Create indexed PostgreSQL tables locally and benchmark a join query before and after indexing.",
-    },
-    "postgres": {
         "category": "Databases",
         "url": "https://www.postgresql.org/docs/current/",
         "guide": "Official PostgreSQL documentation covering schema design, indexing, and administration.",
@@ -111,17 +106,6 @@ CURATED_LEARNING_GUIDES: Dict[str, dict] = {
         ],
         "exercise": "Build a searchable, filterable job directory component with accessible modal inspection.",
     },
-    "react.js": {
-        "category": "Frontend Frameworks",
-        "url": "https://react.dev/learn",
-        "guide": "Official React Documentation covering components, state, effects, and hooks.",
-        "steps": [
-            "Master component composition, props, conditional rendering, and list keys.",
-            "Manage interactive state cleanly with useState, useMemo, and custom hooks.",
-            "Handle side effects, cleanup functions, and loading/error states in useEffect.",
-        ],
-        "exercise": "Build a searchable, filterable job directory component with accessible modal inspection.",
-    },
     "next.js": {
         "category": "Frontend Frameworks",
         "url": "https://nextjs.org/docs",
@@ -166,17 +150,6 @@ CURATED_LEARNING_GUIDES: Dict[str, dict] = {
         ],
         "exercise": "Build a semantic, keyboard-accessible registration form with client validation.",
     },
-    "html5": {
-        "category": "Frontend & Web Standards",
-        "url": "https://developer.mozilla.org/en-US/docs/Web/HTML",
-        "guide": "MDN Web Docs HTML reference covering semantic landmarks, forms, and accessibility.",
-        "steps": [
-            "Use semantic landmarks (header, nav, main, section, article, footer) correctly.",
-            "Build accessible forms with paired labels, input types, and native validation attributes.",
-            "Ensure keyboard navigation order and ARIA attributes for interactive dialogs.",
-        ],
-        "exercise": "Build a semantic, keyboard-accessible registration form with client validation.",
-    },
     "css": {
         "category": "Frontend & Styling",
         "url": "https://developer.mozilla.org/en-US/docs/Web/CSS",
@@ -188,29 +161,7 @@ CURATED_LEARNING_GUIDES: Dict[str, dict] = {
         ],
         "exercise": "Implement a responsive 2-column dashboard layout that adapts cleanly to 375px mobile viewports.",
     },
-    "css3": {
-        "category": "Frontend & Styling",
-        "url": "https://developer.mozilla.org/en-US/docs/Web/CSS",
-        "guide": "MDN Web Docs CSS reference covering Flexbox, Grid, responsive breakpoints, and layout.",
-        "steps": [
-            "Master box model sizing, Flexbox alignment, and two-dimensional CSS Grid layouts.",
-            "Build responsive mobile-first layouts using media queries without horizontal overflow.",
-            "Use custom properties (CSS variables) and accessible focus/hover state styling.",
-        ],
-        "exercise": "Implement a responsive 2-column dashboard layout that adapts cleanly to 375px mobile viewports.",
-    },
     "tailwind css": {
-        "category": "Frontend & Styling",
-        "url": "https://tailwindcss.com/docs",
-        "guide": "Official Tailwind CSS documentation covering utility classes, responsive design, and theming.",
-        "steps": [
-            "Learn spacing, typography, flex/grid utilities, and responsive prefixes (sm, md, lg).",
-            "Configure custom theme tokens (colors, fonts) in tailwind.config.js.",
-            "Extract repeated multi-utility patterns into reusable React UI components.",
-        ],
-        "exercise": "Create a consistent Button, Badge, and Modal component set using custom Tailwind color tokens.",
-    },
-    "tailwind": {
         "category": "Frontend & Styling",
         "url": "https://tailwindcss.com/docs",
         "guide": "Official Tailwind CSS documentation covering utility classes, responsive design, and theming.",
@@ -342,17 +293,6 @@ CURATED_LEARNING_GUIDES: Dict[str, dict] = {
         ],
         "exercise": "Build a concurrent URL health checker using goroutines, channels, and context timeouts.",
     },
-    "golang": {
-        "category": "Programming Languages",
-        "url": "https://go.dev/doc/tutorial/",
-        "guide": "Official Go documentation and tutorials covering modules, interfaces, and concurrency.",
-        "steps": [
-            "Understand Go slices, maps, structs, interfaces, and explicit error returns.",
-            "Practice goroutines, channels, and context cancellation.",
-            "Build and test packages with go test and net/http.",
-        ],
-        "exercise": "Build a concurrent URL health checker using goroutines, channels, and context timeouts.",
-    },
     "docker": {
         "category": "DevOps & Cloud",
         "url": "https://docs.docker.com/get-started/",
@@ -463,17 +403,6 @@ CURATED_LEARNING_GUIDES: Dict[str, dict] = {
         ],
         "exercise": "Write a Cloud Run service configuration connecting via IAM to Cloud SQL.",
     },
-    "google cloud": {
-        "category": "Cloud Computing",
-        "url": "https://cloud.google.com/docs",
-        "guide": "Official Google Cloud documentation covering Cloud Run, IAM, and Cloud SQL.",
-        "steps": [
-            "Learn IAM service accounts, project isolation, and Secret Manager.",
-            "Deploy containerized APIs on Cloud Run connected to Cloud SQL.",
-            "Inspect request traces and logs in Cloud Logging.",
-        ],
-        "exercise": "Write a Cloud Run service configuration connecting via IAM to Cloud SQL.",
-    },
     "pandas": {
         "category": "Data Science & Analytics",
         "url": "https://pandas.pydata.org/docs/getting_started/index.html",
@@ -564,15 +493,121 @@ CURATED_LEARNING_GUIDES: Dict[str, dict] = {
     },
 }
 
+CANONICAL_SKILL_IDS: Dict[str, str] = {}
 
-def normalize_skill(name: str) -> str:
-    """Normalize skill name for case-insensitive matching."""
-    return name.strip().lower()
+
+def _register_curated_aliases(canonical_id: str, aliases: List[str], guide: dict) -> None:
+    """Register one shared curated guide under multiple normalized aliases."""
+    guide_with_id = {**guide, "canonical_id": canonical_id}
+    for alias in aliases:
+        norm = normalize_skill(alias)
+        CURATED_LEARNING_GUIDES[norm] = guide_with_id
+        CANONICAL_SKILL_IDS[norm] = canonical_id
+
+
+PROBLEM_SOLVING_GUIDE: dict = {
+    "category": "Algorithms & Problem Solving",
+    "url": "https://runestone.academy/ns/books/published/pswadsup/index.html",
+    "guide": (
+        "Structured beginner-to-intermediate DSA & problem-solving path covering Big-O complexity, "
+        "arrays, hashing, recursion, core data structures, and recurring algorithmic patterns."
+    ),
+    "steps": [
+        "Problem-solving fundamentals: Read constraints carefully, identify edge cases (empty input, duplicates, negative values, bounds), and trace small inputs manually before coding.",
+        "Time and space complexity: Evaluate Big-O runtime and auxiliary memory for loops, nested scans, sorting passes, and call stacks across O(1), O(log n), O(n), O(n log n), and O(n^2).",
+        "Arrays and strings: Practice in-place index manipulation, prefix sums, character frequency counting, and linear string construction without quadratic concatenation.",
+        "Searching and sorting: Implement linear search, binary search (exact lookup and lower/upper boundaries using bisect invariants), merge sort, quicksort basics, and custom sort keys.",
+        "Hash maps and sets: Use dictionaries/hash tables and sets for O(1) average lookup, deduplication, frequency maps (Counter), key grouping, and complement checks.",
+        "Recursion: Define clear base cases and state transitions, bound recursion stack depth, and practice backtracking over subsets, permutations, and grid search.",
+        "Basic data structures: Build and apply linked lists, stacks (bracket matching, monotonic stack), queues/deques (collections.deque for FIFO & BFS), priority queues (heapq), and binary trees.",
+        "Common algorithmic patterns: Solve unseen problems using two pointers, sliding window, fast/slow pointers, BFS/DFS traversal, and introductory divide-and-conquer / memoization.",
+    ],
+    "exercise": (
+        "Implement and test four progressive challenges: (1) Two-Sum & anagram grouping with a hash map "
+        "(expected: O(n) runtime across empty, negative, and duplicate inputs); (2) Binary search first/last "
+        "position on sorted lists (expected: O(log n) lookup with boundary assertions); (3) Valid parentheses & "
+        "non-mutating subset recursion (expected: 2^n unique subsets and linear bracket validation); and "
+        "(4) Top-K frequent elements via heapq plus shortest grid path via collections.deque BFS (expected: minimum hop count or -1 when unreachable)."
+    ),
+    "exercises": [
+        "Arrays & Hash Maps — Implement Two-Sum and Longest Substring Without Repeating Characters. Expected outcome: O(n) single-pass solutions passing edge cases (empty input, duplicates, negative values).",
+        "Searching & Two Pointers — Implement binary search lower/upper bounds and sorted pair sum without nesting scans. Expected outcome: O(log n) binary search and O(n) two-pointer scan with zero out-of-bounds errors.",
+        "Recursion & Sorting — Write recursive Merge Sort and a non-mutating backtracking subset generator. Expected outcome: deterministic O(n log n) ascending output and exact 2^n subsets verified against test cases.",
+        "Stacks, Queues, Heaps & Patterns — Build a stack bracket validator, a heapq Top-K frequency selector, and a collections.deque BFS shortest-path solver on an unweighted grid. Expected outcome: exact min-step count (or -1 if unreachable) without O(n) list.pop(0) overhead.",
+    ],
+    "resources": [
+        {
+            "title": "Problem Solving with Algorithms and Data Structures using Python",
+            "url": "https://runestone.academy/ns/books/published/pswadsup/index.html",
+            "source": "Runestone Academy",
+        },
+        {
+            "title": "VisuAlgo — Interactive Data Structure & Algorithm Visualizations",
+            "url": "https://visualgo.net/en",
+            "source": "VisuAlgo (NUS)",
+        },
+        {
+            "title": "MIT OCW 6.006: Introduction to Algorithms (Spring 2020)",
+            "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/",
+            "source": "MIT OpenCourseWare",
+        },
+        {
+            "title": "Python Docs: collections (deque, Counter, defaultdict)",
+            "url": "https://docs.python.org/3/library/collections.html",
+            "source": "Python Documentation",
+        },
+        {
+            "title": "Python Docs: bisect (Binary Search / Bisection Algorithms)",
+            "url": "https://docs.python.org/3/library/bisect.html",
+            "source": "Python Documentation",
+        },
+        {
+            "title": "Python Docs: heapq (Heap Queue / Priority Queue)",
+            "url": "https://docs.python.org/3/library/heapq.html",
+            "source": "Python Documentation",
+        },
+    ],
+}
+
+_register_curated_aliases(
+    canonical_id="problem_solving",
+    aliases=[
+        "Problem Solving",
+        "Problem-Solving",
+        "Data Structures and Algorithms",
+        "Data Structures & Algorithms",
+        "DSA",
+        "Algorithmic Problem Solving",
+        "Data Structures",
+        "Algorithms",
+        "Competitive Programming",
+    ],
+    guide=PROBLEM_SOLVING_GUIDE,
+)
+
+for _canon_id, _alias_group in [
+    ("postgresql", ["postgresql", "postgres"]),
+    ("react", ["react", "react.js"]),
+    ("html", ["html", "html5"]),
+    ("css", ["css", "css3"]),
+    ("tailwind css", ["tailwind css", "tailwind"]),
+    ("go", ["go", "golang"]),
+    ("gcp", ["gcp", "google cloud"]),
+]:
+    _base = CURATED_LEARNING_GUIDES.get(_alias_group[0])
+    if _base:
+        _register_curated_aliases(_canon_id, _alias_group, _base)
+
+
+def get_canonical_guide_key(skill_name: str) -> str:
+    """Resolve aliases to one canonical key so equivalent skills do not duplicate roadmap cards."""
+    norm = normalize_skill(skill_name)
+    return CANONICAL_SKILL_IDS.get(norm, norm)
 
 
 def build_roadmap_for_skill(skill_name: str, rank: int) -> RecommendedSkillRoadmap:
     """
-    Build a structured roadmap entry for a single skill using curated official
+    Build a structured roadmap entry for a single skill using curated official/educational
     documentation when available, without inventing fake URLs for uncurated skills.
     """
     clean_name = skill_name.strip()
@@ -580,6 +615,15 @@ def build_roadmap_for_skill(skill_name: str, rank: int) -> RecommendedSkillRoadm
     curated = CURATED_LEARNING_GUIDES.get(norm)
 
     if curated and is_valid_https_url(curated.get("url")):
+        valid_resources = [
+            LearningResource(
+                title=res["title"],
+                url=res["url"],
+                source=res["source"],
+            )
+            for res in curated.get("resources", [])
+            if is_valid_https_url(res.get("url"))
+        ]
         return RecommendedSkillRoadmap(
             skill_name=clean_name,
             category=curated["category"],
@@ -588,6 +632,8 @@ def build_roadmap_for_skill(skill_name: str, rank: int) -> RecommendedSkillRoadm
             learning_guide=curated["guide"],
             learning_steps=list(curated.get("steps", [])),
             practical_exercise=curated.get("exercise"),
+            practical_exercises=list(curated.get("exercises", [])),
+            additional_resources=valid_resources,
             is_curated=True,
         )
 
@@ -606,6 +652,8 @@ def build_roadmap_for_skill(skill_name: str, rank: int) -> RecommendedSkillRoadm
             f"Verify competency by applying {clean_name} in a small, testable project module.",
         ],
         practical_exercise=f"Create a focused mini-project or documented note demonstrating {clean_name}.",
+        practical_exercises=[],
+        additional_resources=[],
         is_curated=False,
     )
 
@@ -613,19 +661,19 @@ def build_roadmap_for_skill(skill_name: str, rank: int) -> RecommendedSkillRoadm
 def build_roadmaps_for_skills(skills: List[str]) -> List[RecommendedSkillRoadmap]:
     """
     Generate roadmaps for an explicit list of skill names (e.g. missing skills from a job),
-    without applying the global top-8 cap. Sanitizes, deduplicates, and ignores invalid tokens.
+    without applying the global top-8 cap. Sanitizes, ignores invalid tokens, and deduplicates aliases.
     """
     roadmaps: List[RecommendedSkillRoadmap] = []
-    seen: Set[str] = set()
+    seen_canonical: Set[str] = set()
 
     for raw in skills:
         clean = raw.strip()
         if not clean or len(clean) > MAX_SKILL_NAME_LENGTH:
             continue
-        norm = normalize_skill(clean)
-        if norm in seen:
+        canonical_key = get_canonical_guide_key(clean)
+        if canonical_key in seen_canonical:
             continue
-        seen.add(norm)
+        seen_canonical.add(canonical_key)
         roadmaps.append(build_roadmap_for_skill(clean, rank=len(roadmaps) + 1))
 
     return roadmaps
@@ -728,10 +776,7 @@ def perform_skill_gap_analysis(student_id: int, db: Session) -> SkillGapAnalysis
             if skill_name not in missing_critical:
                 missing_critical.append(skill_name)
 
-    roadmaps = [
-        build_roadmap_for_skill(missing_skill, rank=rank)
-        for rank, missing_skill in enumerate(missing_critical[:8], start=1)
-    ]
+    roadmaps = build_roadmaps_for_skills(missing_critical)[:8]
 
     return SkillGapAnalysisResponse(
         student_verified_skills=student_skills,

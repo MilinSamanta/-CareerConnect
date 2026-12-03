@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getSkillGapAnalysisApi, getSkillRoadmapsApi } from '../../services/api';
-import { RecommendedSkillRoadmap, SkillGapAnalysisResponse } from '../../types';
+import { LearningResource, RecommendedSkillRoadmap, SkillGapAnalysisResponse } from '../../types';
 import {
   BookOpen,
   ExternalLink,
@@ -55,6 +55,16 @@ function sanitizeHttpsUrl(url?: string | null): string | null {
 
 const RoadmapCard: React.FC<{ roadmap: RecommendedSkillRoadmap }> = ({ roadmap }) => {
   const safeDocUrl = sanitizeHttpsUrl(roadmap.documentation_url);
+  const safeResources = (roadmap.additional_resources || [])
+    .map((res) => ({ ...res, safeUrl: sanitizeHttpsUrl(res.url) }))
+    .filter((res): res is LearningResource & { safeUrl: string } => Boolean(res.safeUrl));
+
+  const exercises =
+    roadmap.practical_exercises && roadmap.practical_exercises.length > 0
+      ? roadmap.practical_exercises
+      : roadmap.practical_exercise
+      ? [roadmap.practical_exercise]
+      : [];
 
   return (
     <article className="p-4 sm:p-5 rounded-lg border border-border bg-canvas space-y-3">
@@ -107,12 +117,48 @@ const RoadmapCard: React.FC<{ roadmap: RecommendedSkillRoadmap }> = ({ roadmap }
         </ol>
       )}
 
-      {roadmap.practical_exercise && (
+      {safeResources.length > 0 && (
+        <div className="pt-2 border-t border-border space-y-1.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
+            Curated References
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {safeResources.map((res, idx) => (
+              <a
+                key={idx}
+                href={res.safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface border border-border text-[11px] text-brand-700 hover:border-brand-300 hover:underline transition-colors"
+                title={`${res.source}: ${res.title}`}
+              >
+                <span className="font-semibold">{res.source}:</span>
+                <span>{res.title}</span>
+                <ExternalLink className="w-2.5 h-2.5 flex-shrink-0" />
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {exercises.length > 0 && (
         <div className="p-3 rounded-md bg-surface border border-border text-xs flex items-start gap-2">
           <Wrench className="w-3.5 h-3.5 text-brand-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <span className="font-semibold text-ink">Practice Exercise: </span>
-            <span className="text-ink-secondary">{roadmap.practical_exercise}</span>
+          <div className="space-y-1.5">
+            <span className="font-semibold text-ink block">
+              {exercises.length > 1 ? 'Practice Exercises & Expected Outcomes' : 'Practice Exercise'}
+            </span>
+            {exercises.length === 1 ? (
+              <p className="text-ink-secondary leading-relaxed">{exercises[0]}</p>
+            ) : (
+              <ul className="space-y-1 list-disc pl-4 text-ink-secondary">
+                {exercises.map((item, idx) => (
+                  <li key={idx} className="leading-relaxed">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}

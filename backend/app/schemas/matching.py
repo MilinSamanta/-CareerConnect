@@ -22,6 +22,12 @@ class SkillMarketDemand(BaseModel):
     percentage_of_jobs: float
 
 
+class LearningResource(BaseModel):
+    title: str
+    url: str
+    source: str
+
+
 class RecommendedSkillRoadmap(BaseModel):
     skill_name: str
     category: str
@@ -30,6 +36,8 @@ class RecommendedSkillRoadmap(BaseModel):
     learning_guide: str
     learning_steps: List[str] = []
     practical_exercise: Optional[str] = None
+    practical_exercises: List[str] = []
+    additional_resources: List[LearningResource] = []
     is_curated: bool = True
 
 
